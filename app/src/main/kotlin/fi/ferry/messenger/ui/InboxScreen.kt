@@ -551,6 +551,7 @@ fun ChatRow(room: Room, showsMark: Boolean, times: Inbox.TimeFormats, modifier: 
     val unread = room.isUnread
     val typing = room.typing.any { it != AppModel.ME }
     val preview = Inbox.preview(room, AppModel.ME, if (room.bridge?.isDM == false) AppModel.profiles else emptyMap())
+    val draft = AppModel.composers[room.id]?.preview?.let { "Draft: $it" }
     val time = if (room.lastMessage == null) "" else Inbox.timeLabel(room.lastActivity, System.currentTimeMillis(), ZoneId.systemDefault(), times)
     val identity = identityOf(room)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
@@ -558,7 +559,7 @@ fun ChatRow(room: Room, showsMark: Boolean, times: Inbox.TimeFormats, modifier: 
     val spoken = listOfNotNull(
         room.name, if (AppModel.accounts.size > 1) identity?.let { "via ${it.name} account" } else null,
         maxOf(room.notificationCount, room.highlightCount).let { if (it > 0) "$it unread" else if (room.isMarkedUnread) "marked unread" else null },
-        if (typing) "typing" else preview?.text, time,
+        if (typing) "typing" else draft ?: preview?.text, time,
     ).filter { it.isNotEmpty() }.joinToString(", ")
     Row(
         modifier.fillMaxWidth().heightIn(min = 76.dp).padding(end = 16.dp, top = 10.dp, bottom = 10.dp)
@@ -583,6 +584,7 @@ fun ChatRow(room: Room, showsMark: Boolean, times: Inbox.TimeFormats, modifier: 
             val color = if (unread && !typing) MaterialTheme.colorScheme.onBackground else secondary
             when {
                 typing -> Text("typing…", style = MaterialTheme.typography.bodyMedium, color = color, fontStyle = FontStyle.Italic)
+                draft != null -> Text(draft, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 preview != null -> Row(verticalAlignment = Alignment.Top) {
                     preview.glyph?.let { Icon(Icons.of(it), null, Modifier.padding(top = 2.dp, end = 4.dp).size(16.dp), tint = color) }
                     Text(preview.text, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)

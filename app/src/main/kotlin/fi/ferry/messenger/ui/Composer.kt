@@ -576,7 +576,47 @@ private fun isPhotoOrVideo(context: Context, uri: Uri): Boolean {
 const val MAX_ATTACHMENTS = 10
 
 /** A photo or video waiting above the field (iOS's `ComposerItem`): being prepared (`Outgoing`) until it's `ready`. */
-data class ComposerItem(val id: Long, val video: Boolean, val ready: Attachment? = null)
+data class ComposerItem(val id: Long, val video: Boolean, val ready: Attachment? = null) {
+    companion object {
+        /** "2 photos, 1 video". */
+        fun summary(items: List<ComposerItem>): String {
+            val videos = items.count { it.video }
+            val photos = items.size - videos
+            return listOfNotNull(
+                "$photos photo${if (photos == 1) "" else "s"}".takeIf { photos > 0 },
+                "$videos video${if (videos == 1) "" else "s"}".takeIf { videos > 0 },
+            ).joinToString(", ")
+        }
+    }
+}
+
+/**
+ * A chat's unsent composer (`AppModel.composers`, iOS's `ComposerDraft`): what's typed, the message replied to or being
+ * edited, a request's "Reply instead", and the photos and videos waiting above the field (prepared or still preparing).
+ */
+class ComposerDraft {
+    // TextFieldState, not a TextFieldValue: only its field takes pasted photos and videos (`contentReceiver`).
+    val text = TextFieldState()
+    var replyingTo by mutableStateOf<Message?>(null)
+    var editing by mutableStateOf<Message?>(null)
+    var replyingInstead by mutableStateOf(false)
+    /** In the order they go (iOS 1.7: up to 10). */
+    val items = mutableStateListOf<ComposerItem>()
+
+    val isEmpty: Boolean
+        get() = text.text.isEmpty() && replyingTo == null && editing == null && !replyingInstead && items.isEmpty()
+
+    /** The inbox row's line ("Draft: …", DESIGN I1): the text, else what's attached; nothing for a bare reply or edit. */
+    val preview: String?
+        get() = text.text.lines().filter { it.isNotEmpty() }.joinToString(" ").trim().ifEmpty { null }
+            ?: ComposerItem.summary(items).ifEmpty { null }
+
+    /** Gone for good (its account removed, the app closed): the prepared files go; one still preparing goes when it's done. */
+    fun discard() {
+        items.forEach { it.ready?.file?.delete() }
+        items.clear()
+    }
+}
 
 /**
  * "+" in its own circle (as iOS), off at 10 waiting. With a camera, a menu in iOS's order (A21): Take Photo, Record
@@ -631,12 +671,7 @@ private fun AttachmentBar(item: ComposerItem, typed: Boolean, remove: () -> Unit
 /** iOS 1.7's set: two or more waiting, each with its ✕. They go one after another, in this order, then the text. */
 @Composable
 private fun SetBar(items: List<ComposerItem>, typed: Boolean, remove: (Long) -> Unit) {
-    val videos = items.count { it.video }
-    val photos = items.size - videos
-    val title = listOfNotNull(
-        "$photos photo${if (photos == 1) "" else "s"}".takeIf { photos > 0 },
-        "$videos video${if (videos == 1) "" else "s"}".takeIf { videos > 0 },
-    ).joinToString(", ")
+    val title = ComposerItem.summary(items)
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
         .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Column {

@@ -130,6 +130,12 @@ class MainActivity : ComponentActivity() {
         VoicePlayer.stop()
         AppModel.save()
     }
+
+    /** Closed, not just recreated: E8's service keeps the process, so the drafts go here (iOS drops them on quit). */
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) AppModel.dropComposers()
+    }
 }
 
 private sealed interface Screen {

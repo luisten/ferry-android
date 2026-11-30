@@ -33,7 +33,7 @@ The README and the install guide are for users (plain words, no internals), and 
 . docs/local/env.sh        # gitignored; sets JAVA_HOME (~/Library/Android/jdk/jdk-21.0.13+9/Contents/Home), ANDROID_HOME (~/Library/Android/sdk)
                            # and PATH (Homebrew's Go 1.27.3 in /opt/homebrew/bin, the JDK, platform-tools, emulator)
 ./gradlew assembleDebug                         # runs build-engine.sh (libigcore.so, arm64-v8a), then the APK
-./gradlew testDebugUnitTest                     # the model's and the screens' pure logic, on the JVM, 225, ~5 s (results: app/build/test-results)
+./gradlew testDebugUnitTest                     # the model's and the screens' pure logic, on the JVM, 226, ~5 s (results: app/build/test-results)
 ./gradlew assembleRelease                       # app/build/outputs/apk/release/app-release.apk; lintVitalRelease runs with it
 B=$ANDROID_HOME/build-tools/36.0.0; A=app/build/outputs/apk/release/app-release.apk
 $B/apksigner verify --print-certs $A            # one signer, CN=Ferry Messenger; its SHA-256 is the one in docs/INSTALL.md
@@ -161,7 +161,7 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   **Every send of a chat (text, photo, video, voice, retry) goes through `AppModel.enqueue` onto its `SendQueue`** (A12, one
   serial thread per chat, idle ones go after 30 s; a job reports its own failure and one that throws never blocks the
   next); react, edit, unsend and typing stay off it. Up to 10 photos and videos wait above the field as `ComposerItem`s
-  (`MAX_ATTACHMENTS`; deleted with the thread, A48) and go in the order picked, then the text. `Outgoing.prepare(context,
+  (`MAX_ATTACHMENTS`; kept with the draft, A86) and go in the order picked, then the text. `Outgoing.prepare(context,
   uri, wanted, copy, done)`: photos on one single-thread executor (A13), videos through a main-thread FIFO and one
   Transformer at a time; `done` is called exactly once (`Failure("Removed.")` if `wanted()` was false at its turn). A paste or
   the keyboard's image (`copy = true`) is copied into `cache/outgoing/in-*` at once on its own thread, then prepared from
@@ -241,10 +241,12 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   Photo, Record Video and Choose from Library (the picker at once without `FEATURE_CAMERA_ANY`); `TakePicture` /
   `CaptureVideo` write `cache/camera/camera-<uuid>.jpg|mp4`, deleted once prepared or on cancel, and the launch sweep
   clears the folder. No CAMERA permission and none to add (the merged manifest is checked).
-- **The composer is a `TextFieldState`** (`rememberSaveable(roomID, saver = TextFieldState.Saver)`), with the paste
+- **The composer is a `TextFieldState`**, with the paste
   receiver (`Modifier.pastes`, `contentReceiver`) always on (A53: added only with "+", the keyboard kept "no images" after
   an Edit). Only `Composer` reads `draft.text` (`composing` is a `derivedStateOf`); Edit is `setTextAndPlaceCursorAtEnd`.
-  Leaving a chat drops its draft (A52, as iOS).
+  The composer's state (that `TextFieldState`, reply, edit, items, "Reply instead") is a `ComposerDraft` in
+  `AppModel.composers` by room ID (A86, iOS #29): leaving the chat or the app keeps it, memory only; the inbox row
+  shows "Draft: …". Remove Account and the activity finishing drop drafts.
 - **The thread's saved state is keyed by its room** (A50): `ThreadScreen` wraps its whole content in `key(roomID)`.
   `rememberSaveable(roomID, …)` alone only resets the value, so after a recreation the next chat opened would get the
   last chat's draft. A new screen reused for different rooms or accounts at one call site needs the same `key(...)`.
