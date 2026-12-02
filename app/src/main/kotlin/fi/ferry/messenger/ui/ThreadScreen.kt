@@ -50,7 +50,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
@@ -73,7 +72,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -184,8 +182,8 @@ private val GROUP_INDENT = GROUP_AVATAR + 6.dp
  */
 @Composable
 fun ThreadScreen(roomID: String, back: () -> Unit, relogin: (String) -> Unit) {
-    // Everything the thread saves (the draft, the camera's file, the launchers' pending results, the list's place) is
-    // saved under its room: restored state can only come back to the chat it was typed in, never to the next chat
+    // Everything the thread saves (the camera's file, the launchers' pending results, the list's place) is
+    // saved under its room: restored state can only come back to the chat it came from, never to the next chat
     // opened in the same place (R2-F1: a draft from Jonas appeared in Ada's field after the activity was recreated).
     key(roomID) { ThreadContent(roomID, back, relogin) }
 }
@@ -218,13 +216,16 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
     var reactionsOf by remember { mutableStateOf<Message?>(null) }
     var info by remember(roomID) { mutableStateOf(false) }
     var person by remember { mutableStateOf<String?>(null) }
-    // TextFieldState, not a TextFieldValue: only its field takes pasted photos and videos (`contentReceiver`).
-    val draft = rememberSaveable(roomID, saver = TextFieldState.Saver) { TextFieldState() }
-    var replyingTo by remember(roomID) { mutableStateOf<Message?>(null) }
-    var editing by remember(roomID) { mutableStateOf<Message?>(null) }
-    var replyingInstead by remember(roomID) { mutableStateOf(false) }
-    // Photos and videos waiting above the field, in the order they go (iOS 1.7: up to 10). Not kept past the thread.
-    val items = remember(roomID) { mutableStateListOf<ComposerItem>() }
+    // The composer lives in AppModel (iOS's `composers`), so leaving the chat or the app keeps it, and a photo still
+    // being prepared lands there after the chat is gone. In memory only: a process that ends drops it.
+    val composer = remember(roomID) { AppModel.composers[roomID] ?: ComposerDraft() }
+    val draft = composer.text
+    var replyingTo by composer::replyingTo
+    var editing by composer::editing
+    var replyingInstead by composer::replyingInstead
+    val items = composer.items
+    // The "Draft: …" line's time, which lifts the chat in the inbox: only when that line changes, not on reopening.
+    LaunchedEffect(composer) { snapshotFlow { composer.preview }.collect { composer.touch(System.currentTimeMillis()) } }
     val context = LocalContext.current
     /**
      * Each waits as "Preparing…" until `Outgoing` has it ready; one that can't be sent goes, with why. `copy`: pasted, so
@@ -389,15 +390,14 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
         }
     }
     DisposableEffect(roomID) {
+        AppModel.composers[roomID] = composer
         // On screen: no notification for it, and any there was goes.
         AppModel.visibleRoom = roomID
         fi.ferry.messenger.Notifier.clear(context, roomID)
         onDispose {
             if (AppModel.visibleRoom == roomID) AppModel.visibleRoom = null
             AppModel.setTyping(false, room); VoicePlayer.stop(); VoiceRecorder.cancel()
-            // What waited above the field goes with the thread (one still being prepared is dropped when it's done).
-            items.forEach { it.ready?.file?.delete() }
-            items.clear()
+            if (composer.isEmpty) AppModel.composers.remove(roomID) // the rest stays for the next visit
         }
     }
     var viewer by remember { mutableStateOf<Viewer?>(null) }

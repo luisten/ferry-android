@@ -56,7 +56,7 @@ fun FolderScreen(folder: Folder, scope: Inbox.Scope, openThread: (String) -> Uni
             onDispose { AppModel.markRequestsSeen(scope) }
         }
     }
-    val rooms = Inbox.rooms(AppModel.rooms.values, scope, folder, AppModel.loginIDs)
+    val rooms = Inbox.rooms(AppModel.rooms.values, scope, folder, AppModel.loginIDs, AppModel.draftTimes)
     val multi = AppModel.accounts.size > 1
     val scopeName = (scope as? Inbox.Scope.Account)?.let { AppModel.identities[it.id]?.name }
     val times = rememberTimeFormats()

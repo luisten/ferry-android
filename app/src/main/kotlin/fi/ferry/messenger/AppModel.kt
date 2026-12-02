@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import fi.ferry.messenger.model.get
 import fi.ferry.messenger.model.json
 import fi.ferry.messenger.model.long
 import fi.ferry.messenger.model.string
+import fi.ferry.messenger.ui.ComposerDraft
 import fi.ferry.messenger.ui.Pictures
 import kotlin.concurrent.thread
 import kotlinx.serialization.Serializable
@@ -86,6 +88,14 @@ object AppModel {
     var paginating by mutableStateOf(setOf<String>()); private set
     /** A chat New Message just opened: its thread focuses the composer once (DESIGN N1). */
     var focusComposer by mutableStateOf<String?>(null)
+    /**
+     * What each chat's composer holds while it isn't sent (text, reply, edit, attachments), by room ID: kept when the
+     * chat or the app is left, never written to disk, so it goes with the process or when the app is closed
+     * (`dropComposers`). `ThreadScreen` removes an entry it leaves empty.
+     */
+    val composers = mutableStateMapOf<String, ComposerDraft>()
+    /** When each chat's shown draft ("Draft: …") last changed: it lifts the chat in the inbox (`Inbox.rooms`). */
+    val draftTimes: Map<String, Long> get() = composers.filterValues { it.preview != null }.mapValues { it.value.changed }
 
     /** The user every screen treats as "us", in every account's chats. */
     const val ME = IGAdapter.ME
@@ -256,6 +266,7 @@ object AppModel {
         waiting -= id
         viewers -= id
         write(VIEWERS, viewers)
+        composers.keys.filter { rooms[it]?.bridge?.receiver == id }.forEach { composers.remove(it)?.discard() }
         roomsState.value.values.removeAll { it.bridge?.receiver == id }
         identities = identities - id
         write(IDENTITIES, identities)
@@ -264,6 +275,12 @@ object AppModel {
         updateAccounts()
         updateInitialSync()
         refresh()
+    }
+
+    /** The app closed (swiped away from Recents): every draft goes, as when iOS quits the app. */
+    fun dropComposers() {
+        composers.values.forEach { it.discard() }
+        composers.clear()
     }
 
     /** An identity edited in O5 or A2, already checked (`AccountIdentity.problems`). */

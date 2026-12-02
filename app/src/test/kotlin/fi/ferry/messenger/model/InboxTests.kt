@@ -35,6 +35,16 @@ class InboxTests {
         assertEquals(emptyList<String>(), Inbox.rooms(rooms, Inbox.Scope.Account("someone-else"), CHATS, both).map { it.id })
     }
 
+    /** A draft newer than a chat's last message lifts it (as in Telegram); an older one leaves it in its place. */
+    @Test fun aDraftLiftsItsChat() {
+        val rooms = realRooms()
+        val order = Inbox.rooms(rooms, all, CHATS, both).map { it.id }
+        val last = order.last()
+        val newest = rooms.maxOf { it.lastActivity }
+        assertEquals(last, Inbox.rooms(rooms, all, CHATS, both, mapOf(last to newest + 1)).first().id)
+        assertEquals(order, Inbox.rooms(rooms, all, CHATS, both, mapOf(last to 1L)).map { it.id }) // older than its message
+    }
+
     @Test fun beforeTheAccountsLoadEveryChatShows() {
         assertEquals(setOf(Fixture.tamoRoom, Fixture.kivoRoom), Inbox.rooms(realRooms(), all, CHATS, null).map { it.id }.toSet())
     }
