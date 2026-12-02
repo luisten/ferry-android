@@ -7,7 +7,7 @@ stage 3 of that repo's [docs/PLAN-android.md](https://github.com/luisten/ferry-m
 (A0–A9, done). That repo's CLAUDE.md is the reference for Instagram's behaviour, the chat model and the design
 (`docs/design/DESIGN.md`); this file holds what's Android's own.
 
-**Status:** 1.8 (`versionCode` 19, A85), at the iPhone app's 1.8: everything it has up to 1.7.1, plus in-app updates
+**Status:** 1.9 (`versionCode` 20, A87), at the iPhone app's 1.9: everything it has up to 1.7.1 and drafts (A86), plus in-app updates
 (A79–A84) and notifications while Ferry is closed (E8: a foreground service). Every decision since A12, and the known
 limitations, are in [docs/DECISIONS.md](docs/DECISIONS.md) (its D1–D11 are this repo's, not the iOS repo's D series).
 Checked on the demo and the headless emulator, and live on the signed release build between the dummies (2026-11-17).
