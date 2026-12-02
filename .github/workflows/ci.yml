@@ -6,9 +6,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, rc]
   push:
-    branches: [main]
+    branches: [main, rc]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # main holds releases only: work goes to rc, as in the iOS repo (its docs/DEVELOPMENT.md, Releases).
+      - name: Pull requests to main come from rc or hotfix/*
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case $HEAD_REF in
+            rc | hotfix/*) echo "ok - $HEAD_REF" ;;
+            *) echo "::error::Open this pull request against rc: only rc and hotfix/* go to main (CLAUDE.md, Invariants)."; exit 1 ;;
+          esac
 
       - name: Install shellcheck and actionlint (pinned, checksum-verified)
         env:
