@@ -5,6 +5,10 @@ What changes for people who use the app, in plain words. The format is
 
 ## [Unreleased]
 
+## [1.9] - 2026-12-02
+
+The iPhone app's 1.9.
+
 ### Added
 
 - Leaving a chat keeps what you were writing: the text, the message you were replying to or editing, and attached

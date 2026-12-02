@@ -7,7 +7,7 @@ stage 3 of that repo's [docs/PLAN-android.md](https://github.com/luisten/ferry-m
 (A0–A9, done). That repo's CLAUDE.md is the reference for Instagram's behaviour, the chat model and the design
 (`docs/design/DESIGN.md`); this file holds what's Android's own.
 
-**Status:** 1.8 (`versionCode` 19, A85), at the iPhone app's 1.8: everything it has up to 1.7.1, plus in-app updates
+**Status:** 1.9 (`versionCode` 20, A87), at the iPhone app's 1.9: everything it has up to 1.7.1 and drafts (A86), plus in-app updates
 (A79–A84) and notifications while Ferry is closed (E8: a foreground service). Every decision since A12, and the known
 limitations, are in [docs/DECISIONS.md](docs/DECISIONS.md) (its D1–D11 are this repo's, not the iOS repo's D series).
 Checked on the demo and the headless emulator, and live on the signed release build between the dummies (2026-11-17).
@@ -121,7 +121,10 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   account names or home-directory paths in tracked files. Commit freely; **push only when the user asks**, after the scans in
   Commands. Commits and tags use the GitHub no-reply author (`git config user.email` must print it before a commit;
   a tag's tagger line carries it too). **Releases are signed tags `vX.Y.Z` the user makes with their own key**: never
-  sign or push a tag on their behalf. Licence AGPL-3.0, like the iOS app.
+  sign or push a tag on their behalf. Licence AGPL-3.0, like the iOS app. **Pull requests go to `rc`, never `main`**,
+  as in the iOS repo (its docs/DEVELOPMENT.md "Releases"): `main` holds releases only and takes `rc` (a merge commit,
+  never a squash) or a `hotfix/…` branch; `versionName` and `versionCode` go up in the first pull request into `rc`
+  after a release. No release candidates are built here until there's an Android tester.
 - **The README's screenshots** (`docs/screenshots`, 540 px wide) are the demo's on the emulator: Welcome from a plain
   launch with no account stored, the rest with `--ez demo true`, the status bar from SystemUI's demo mode (9:41).
 
