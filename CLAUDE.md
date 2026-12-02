@@ -33,7 +33,7 @@ The README and the install guide are for users (plain words, no internals), and 
 . docs/local/env.sh        # gitignored; sets JAVA_HOME (~/Library/Android/jdk/jdk-21.0.13+9/Contents/Home), ANDROID_HOME (~/Library/Android/sdk)
                            # and PATH (Homebrew's Go 1.27.3 in /opt/homebrew/bin, the JDK, platform-tools, emulator)
 ./gradlew assembleDebug                         # runs build-engine.sh (libigcore.so, arm64-v8a), then the APK
-./gradlew testDebugUnitTest                     # the model's and the screens' pure logic, on the JVM, 226, ~5 s (results: app/build/test-results)
+./gradlew testDebugUnitTest                     # the model's and the screens' pure logic, on the JVM, 228, ~5 s (results: app/build/test-results)
 ./gradlew assembleRelease                       # app/build/outputs/apk/release/app-release.apk; lintVitalRelease runs with it
 B=$ANDROID_HOME/build-tools/36.0.0; A=app/build/outputs/apk/release/app-release.apk
 $B/apksigner verify --print-certs $A            # one signer, CN=Ferry Messenger; its SHA-256 is the one in docs/INSTALL.md
@@ -246,7 +246,8 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   an Edit). Only `Composer` reads `draft.text` (`composing` is a `derivedStateOf`); Edit is `setTextAndPlaceCursorAtEnd`.
   The composer's state (that `TextFieldState`, reply, edit, items, "Reply instead") is a `ComposerDraft` in
   `AppModel.composers` by room ID (A86, iOS #29): leaving the chat or the app keeps it, memory only; the inbox row
-  shows "Draft: …". Remove Account and the activity finishing drop drafts.
+  shows "Draft: …" ("Draft:" in `Status.error`), and a newer draft lifts the chat in the order (`AppModel.draftTimes`:
+  the later of its last message and the line's last change). Remove Account and the activity finishing drop drafts.
 - **The thread's saved state is keyed by its room** (A50): `ThreadScreen` wraps its whole content in `key(roomID)`.
   `rememberSaveable(roomID, …)` alone only resets the value, so after a recreation the next chat opened would get the
   last chat's draft. A new screen reused for different rooms or accounts at one call site needs the same `key(...)`.

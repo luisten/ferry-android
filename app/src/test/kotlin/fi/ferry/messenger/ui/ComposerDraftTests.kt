@@ -28,4 +28,18 @@ class ComposerDraftTests {
         assertFalse(draft.isEmpty)
         assertNull(draft.preview)
     }
+
+    /** The time that lifts the chat moves only when the "Draft: …" line changes, not when it's looked at again. */
+    @Test fun changedMovesOnlyWithTheLine() {
+        val draft = ComposerDraft()
+        draft.touch(5)
+        assertEquals(0L, draft.changed) // nothing shown yet
+        draft.text.setTextAndPlaceCursorAtEnd("Hi")
+        draft.touch(10)
+        draft.touch(20) // reopened, same line
+        assertEquals(10L, draft.changed)
+        draft.text.setTextAndPlaceCursorAtEnd("Hi there")
+        draft.touch(30)
+        assertEquals(30L, draft.changed)
+    }
 }

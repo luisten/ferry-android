@@ -76,9 +76,13 @@ object Inbox {
     fun showsGeneral(rooms: Iterable<Room>, scope: Scope, accounts: List<BridgeAPI.Login>, logins: Set<String>?): Boolean =
         accounts.any { it.isProfessional && inScope(it.id, scope) } || rooms(rooms, scope, Folder.GENERAL, logins).isNotEmpty()
 
-    /** The rows of one list, newest activity first (ties by room ID, so the order never flickers). */
-    fun rooms(rooms: Iterable<Room>, scope: Scope, folder: Folder, logins: Set<String>?): List<Room> =
-        sorted(rooms.filter { isVisible(it, logins) && inScope(it, scope) && folder(it) == folder })
+    /**
+     * The rows of one list, newest activity first (ties by room ID, so the order never flickers). `drafts`: when each
+     * chat's unsent draft was last changed (ms, `ComposerDraft.changed`), which counts as activity there, as in
+     * Telegram; the chat goes back to its place when the draft is gone.
+     */
+    fun rooms(rooms: Iterable<Room>, scope: Scope, folder: Folder, logins: Set<String>?, drafts: Map<String, Long> = emptyMap()): List<Room> =
+        sorted(rooms.filter { isVisible(it, logins) && inScope(it, scope) && folder(it) == folder }, drafts)
 
     /**
      * Chats in scope whose name contains the query, ignoring case and accents. Archived chats are found too (search
@@ -98,8 +102,8 @@ object Inbox {
 
     private val MARKS = Regex("\\p{Mn}+")
 
-    private fun sorted(rooms: List<Room>): List<Room> =
-        rooms.map { it to it.lastActivity }.sortedWith(compareByDescending<Pair<Room, Long>> { it.second }.thenBy { it.first.id }).map { it.first }
+    private fun sorted(rooms: List<Room>, drafts: Map<String, Long> = emptyMap()): List<Room> =
+        rooms.map { it to maxOf(it.lastActivity, drafts[it.id] ?: Long.MIN_VALUE) }.sortedWith(compareByDescending<Pair<Room, Long>> { it.second }.thenBy { it.first.id }).map { it.first }
 
     /** The contact's @handle without a lookup: a DM with another of *our* accounts (its channel ID is that account). */
     fun contactHandle(room: Room, accounts: List<BridgeAPI.Login>): String? {

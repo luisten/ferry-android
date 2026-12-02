@@ -224,6 +224,8 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
     var editing by composer::editing
     var replyingInstead by composer::replyingInstead
     val items = composer.items
+    // The "Draft: …" line's time, which lifts the chat in the inbox: only when that line changes, not on reopening.
+    LaunchedEffect(composer) { snapshotFlow { composer.preview }.collect { composer.touch(System.currentTimeMillis()) } }
     val context = LocalContext.current
     /**
      * Each waits as "Preparing…" until `Outgoing` has it ready; one that can't be sent goes, with why. `copy`: pasted, so

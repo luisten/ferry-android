@@ -94,6 +94,8 @@ object AppModel {
      * (`dropComposers`). `ThreadScreen` removes an entry it leaves empty.
      */
     val composers = mutableStateMapOf<String, ComposerDraft>()
+    /** When each chat's shown draft ("Draft: …") last changed: it lifts the chat in the inbox (`Inbox.rooms`). */
+    val draftTimes: Map<String, Long> get() = composers.filterValues { it.preview != null }.mapValues { it.value.changed }
 
     /** The user every screen treats as "us", in every account's chats. */
     const val ME = IGAdapter.ME

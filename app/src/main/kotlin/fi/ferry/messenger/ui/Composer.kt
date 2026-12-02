@@ -602,6 +602,9 @@ class ComposerDraft {
     var replyingInstead by mutableStateOf(false)
     /** In the order they go (iOS 1.7: up to 10). */
     val items = mutableStateListOf<ComposerItem>()
+    /** When `preview` last changed (ms): the inbox orders the chat by it while it's newer than the last message. */
+    var changed by mutableLongStateOf(0L); private set
+    private var stamped: String? = null
 
     val isEmpty: Boolean
         get() = text.text.isEmpty() && replyingTo == null && editing == null && !replyingInstead && items.isEmpty()
@@ -610,6 +613,12 @@ class ComposerDraft {
     val preview: String?
         get() = text.text.lines().filter { it.isNotEmpty() }.joinToString(" ").trim().ifEmpty { null }
             ?: ComposerItem.summary(items).ifEmpty { null }
+
+    /** `preview` may have changed (`ThreadScreen` watches it): `changed` moves only if it did. */
+    fun touch(now: Long) {
+        val line = preview
+        if (line != stamped) { stamped = line; changed = now }
+    }
 
     /** Gone for good (its account removed, the app closed): the prepared files go; one still preparing goes when it's done. */
     fun discard() {
