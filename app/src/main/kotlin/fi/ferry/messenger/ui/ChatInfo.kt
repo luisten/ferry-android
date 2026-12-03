@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +21,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import fi.ferry.messenger.AppModel
 import fi.ferry.messenger.model.Inbox
 import fi.ferry.messenger.model.Room
+import fi.ferry.messenger.model.Story
 
 /**
  * T3 chat info, minimal (DESIGN T3, as iOS): who the chat is with, which of your accounts it belongs to, their
@@ -79,11 +86,19 @@ fun ChatInfoScreen(room: Room, back: () -> Unit) {
             CompositionLocalProvider(LocalMarkRing provides Grouped.card) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.padding(bottom = 6.dp)) { CompositionLocalProvider(LocalMarkRing provides Grouped.page) { ChatAvatar(room, 88.dp) } }
-                        Text(room.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        subtitle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // The big picture opens the person's story too, with its ring (design v4).
+                        val story = AppModel.story(room)
+                        Box(Modifier.padding(bottom = 6.dp)) {
+                            CompositionLocalProvider(LocalMarkRing provides Grouped.page) {
+                                if (story != null) StoryButton(story.first, story.second, room.name, 88.dp) { ChatAvatar(room, 88.dp) } else ChatAvatar(room, 88.dp)
+                            }
+                        }
+                        Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(room.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            subtitle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
                     }
                     if (identity != null) GroupedSection(footer = "Replies always come from this account.") {
                         // "Account", not "In [tag]", with the handle.
@@ -99,7 +114,8 @@ fun ChatInfoScreen(room: Room, back: () -> Unit) {
                         GroupedSection("${members.size} ${if (members.size == 1) "Member" else "Members"}", "To add or remove people, use Instagram.") {
                             members.forEachIndexed { i, member ->
                                 if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                                MemberRow(member, identity, login?.profile?.username, login?.profile?.avatar, login?.displayName.orEmpty()) { person = member }
+                                MemberRow(member, identity, login?.profile?.username, login?.profile?.avatar, login?.displayName.orEmpty(),
+                                    if (member.isMe) null else AppModel.storyRing(member.id, room)) { person = member }
                             }
                         }
                     }
@@ -117,7 +133,7 @@ fun ChatInfoScreen(room: Room, back: () -> Unit) {
             }
         }
     }
-    person?.let { PersonCard(it.name, it.handle, it.avatarURL) { person = null } }
+    person?.let { PersonCard(it.name, it.handle, it.avatarURL, Story.Target(room.id, it.id)) { person = null } }
 }
 
 @Composable
@@ -140,22 +156,23 @@ private fun ActionRow(label: String, icon: androidx.compose.ui.graphics.vector.I
 }
 
 /**
- * One member: picture, name and @handle when Instagram gave it. We're "You", with our account's picture and ring
- * (colour means account) and its mark, and not tappable.
+ * One member: picture (with their story's ring: a tap still opens their card, which has "View Story"), name and @handle
+ * when Instagram gave it. We're "You", with our account's picture, and its mark with two or more accounts; never a ring,
+ * and not tappable.
  */
 @Composable
 private fun MemberRow(member: Inbox.Member, identity: fi.ferry.messenger.model.AccountIdentity?, ownHandle: String?, ownAvatar: String?,
-                      ownName: String, show: () -> Unit) {
+                      ownName: String, story: Story.Ring?, show: () -> Unit) {
     val handle = if (member.isMe) ownHandle else member.handle
-    val spoken = listOfNotNull(if (member.isMe) identity?.let { "You, ${it.name} account" } ?: "You" else member.name, handle?.let { "@$it" })
-        .joinToString(", ")
+    val spoken = listOfNotNull(if (member.isMe) identity?.let { "You, ${it.name} account" } ?: "You" else member.name, handle?.let { "@$it" },
+        story?.spoken).joinToString(", ")
     Row(
         Modifier.fillMaxWidth().then(if (member.isMe) Modifier else Modifier.clickable(onClickLabel = "Show who they are", onClick = show))
             .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp).clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 30 dp and its ring: as wide as the others' 36.
-        if (member.isMe) AccountAvatar(identity, ownAvatar, ownName, 30.dp, mark = true) else Picture(member.avatarURL, member.name, 36.dp)
+        if (member.isMe) AccountAvatar(identity, ownAvatar, ownName, 36.dp, mark = AppModel.hasSeveralAccounts)
+        else StoryRing(story, 36.dp) { Picture(member.avatarURL, member.name, 36.dp) }
         Spacer(Modifier.width(12.dp))
         Column {
             Text(member.name, style = MaterialTheme.typography.bodyLarge)
@@ -166,22 +183,48 @@ private fun MemberRow(member: Inbox.Member, identity: fi.ferry.messenger.model.A
 
 /**
  * Who someone is, bigger than a 28 dp face (a tap on their picture in a group, or on a member in Chat Info): their
- * picture, name, @handle and Instagram profile. Only what the thread brought: nothing is asked of Instagram.
+ * picture, name, @handle and Instagram profile. Only what the thread brought: nothing is asked of Instagram. While their
+ * story is up (`target`: whose, in which chat), the picture has its ring and the card has "View Story", naming the account
+ * that will be seen: the one the chat belongs to (design v4). The viewer opens over the card and closes back to it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PersonCard(name: String, handle: String?, avatarURL: String?, dismiss: () -> Unit) {
+fun PersonCard(name: String, handle: String?, avatarURL: String?, target: Story.Target? = null, dismiss: () -> Unit) {
     val context = LocalContext.current
+    val room = target?.let { AppModel.rooms[it.room] }
+    val ring = room?.let { AppModel.storyRing(target.user, it) }
     ModalBottomSheet(dismiss, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // ponytail: the thread's picture is Instagram's small one (150 px), soft at this size; a bigger one costs a
             // profile request per tap.
-            Box(Modifier.padding(bottom = 10.dp)) { Picture(avatarURL, name, 120.dp) }
+            Box(Modifier.padding(bottom = 10.dp)) {
+                if (target != null && ring != null) StoryButton(target, ring, name, 120.dp) { Picture(avatarURL, name, 120.dp) }
+                else Picture(avatarURL, name, 120.dp)
+            }
             Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            handle?.let { Text("@$it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (target != null && ring != null) {
+                // "View Story", and under it the account that opens it (two or more accounts): one deliberate tap.
+                val account = AppModel.storyAccount(room)
+                Button({ AppModel.storyTarget = target },
+                    Modifier.padding(top = 14.dp).widthIn(max = 280.dp).fillMaxWidth()
+                        .semantics { contentDescription = "View Story. ${Story.openHint(name, account?.name)}" },
+                    colors = ButtonDefaults.buttonColors(containerColor = identityOf(room)?.color?.fillColor ?: Color.Gray, contentColor = Color.White),
+                ) { Text("View Story", fontWeight = FontWeight.SemiBold) }
+                if (account != null) FlowRow(
+                    Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val style = MaterialTheme.typography.bodySmall
+                    Text("Opens as", Modifier.align(Alignment.CenterVertically), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AccountTag(account, Modifier.align(Alignment.CenterVertically), compact = true)
+                    Text("${Story.firstName(name)} will see that you viewed it.", Modifier.align(Alignment.CenterVertically), style = style,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             handle?.let {
-                Text("@$it", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FilledTonalButton({ openProfile(context, it) }, Modifier.padding(top = 14.dp)) {
+                FilledTonalButton({ openProfile(context, it) }, Modifier.padding(top = if (ring == null) 14.dp else 4.dp)) {
                     Icon(Icons.openOutside, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Open in Instagram")

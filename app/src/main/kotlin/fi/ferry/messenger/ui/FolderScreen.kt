@@ -101,7 +101,8 @@ fun FolderScreen(folder: Folder, scope: Inbox.Scope, openThread: (String) -> Uni
 
 private fun androidx.compose.foundation.lazy.LazyListScope.rows(rooms: List<Room>, showsMark: Boolean, times: Inbox.TimeFormats, open: (String) -> Unit) {
     items(rooms, key = { it.id }) { room ->
-        ArchiveActions(room, { open(room.id) }) { ChatRow(room, showsMark, times, it) }
+        val story = AppModel.story(room) // none in Requests
+        ArchiveActions(room, { open(room.id) }, story) { modifier, hold -> ChatRow(room, showsMark, times, modifier, story, hold) }
         if (Inbox.isRequest(room)) RequestButtons(room)
         HorizontalDivider(Modifier.padding(start = 86.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
     }

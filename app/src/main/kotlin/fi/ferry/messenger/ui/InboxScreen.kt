@@ -90,6 +90,7 @@ import fi.ferry.messenger.model.BridgeAPI
 import fi.ferry.messenger.model.Inbox
 import fi.ferry.messenger.model.Inbox.Folder
 import fi.ferry.messenger.model.Room
+import fi.ferry.messenger.model.Story
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -173,7 +174,11 @@ fun InboxScreen(
                     }
                     if (AppModel.initialSyncDone) {
                         items(list, key = { it.id }) { room ->
-                            ArchiveActions(room, { openThread(room.id) }) { ChatRow(room, showsMark = scope == Inbox.Scope.All && multiAccount, times, it) }
+                            // Not in search results: there you're looking for someone, not browsing.
+                            val story = if (searching) null else AppModel.story(room)
+                            ArchiveActions(room, { openThread(room.id) }, story) { modifier, hold ->
+                                ChatRow(room, showsMark = scope == Inbox.Scope.All && multiAccount, times, modifier, story, hold)
+                            }
                             HorizontalDivider(Modifier.padding(start = 86.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     } else if (!unreachable) {
@@ -202,9 +207,11 @@ fun InboxScreen(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ArchiveActions(room: Room, open: () -> Unit, row: @Composable (Modifier) -> Unit) {
+fun ArchiveActions(
+    room: Room, open: () -> Unit, story: Pair<Story.Target, Story.Ring>? = null, row: @Composable (Modifier, hold: () -> Unit) -> Unit,
+) {
     val folder = Inbox.folder(room)
-    if (folder == Folder.REQUESTS) return row(Modifier.clickable(onClick = open))
+    if (folder == Folder.REQUESTS) return row(Modifier.clickable(onClick = open)) {}
     var menu by remember { mutableStateOf(false) }
     val archived = folder == Folder.ARCHIVED
     val label = if (archived) "Unarchive" else "Archive"
@@ -231,13 +238,15 @@ fun ArchiveActions(room: Room, open: () -> Unit, row: @Composable (Modifier) -> 
         onDismiss = onDismiss,
     ) {
         Box {
+            // The story's ringed picture is a second target in the row (design v4 B): for TalkBack, the row's first action.
             row(Modifier.combinedClickable(onClick = open, onLongClick = { menu = true })
                 .semantics {
                     customActions = listOfNotNull(
+                        story?.let { storyAction(room, it.first) },
                         unreadLabel?.let { CustomAccessibilityAction(it) { mark(); true } },
                         CustomAccessibilityAction(label) { act(); true },
                     )
-                })
+                }) { menu = true }
             DropdownMenu(menu, { menu = false }, offset = DpOffset(86.dp, 0.dp)) {
                 unreadLabel?.let { DropdownMenuItem({ Text(it) }, mark, leadingIcon = { Icon(unreadIcon, null) }) }
                 DropdownMenuItem({ Text(label) }, act, leadingIcon = { Icon(if (archived) Icons.unarchive else Icons.archive, null) })
@@ -342,7 +351,10 @@ private fun SearchBar(query: String, prompt: String, change: (String) -> Unit, c
     }
 }
 
-/** Your accounts side by side, never over each other (principle 9); a badge on the one that needs you. Opens Accounts. */
+/**
+ * Your accounts side by side, never over each other (principle 9): 30 dp pictures 6 dp apart. One badge per picture:
+ * the account's mark (two or more accounts), or the warning or spinner in its place while that lasts. Opens Accounts.
+ */
 @Composable
 private fun AccountStackButton(open: () -> Unit) {
     val logins = AppModel.orderedAccounts
@@ -352,30 +364,33 @@ private fun AccountStackButton(open: () -> Unit) {
             .clickable(onClickLabel = "Open Accounts", onClick = open)
             .padding(horizontal = 7.dp, vertical = 7.dp)
             .clearAndSetSemantics { contentDescription = stack.accessibilityLabel; role = Role.Button },
-        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (stack.shown.isEmpty()) Icon(Icons.person, null, Modifier.size(30.dp))
         for (account in stack.shown) {
             val login = logins.firstOrNull { it.id == account.id }
-            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                AccountAvatar(AppModel.identities[account.id], login?.profile?.avatar, account.name, 24.dp)
-                StatusBadge(account.status, Modifier.align(Alignment.BottomEnd))
+            Box(Modifier.size(30.dp)) {
+                AccountAvatar(AppModel.identities[account.id], login?.profile?.avatar, account.name, 30.dp, mark = stack.showsMarks && account.status == null)
+                StatusBadge(account.status)
             }
         }
         if (stack.hidden.isNotEmpty()) {
             Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape), contentAlignment = Alignment.Center) {
                 Text("+${stack.hidden.size}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                StatusBadge(stack.hiddenStatus, Modifier.align(Alignment.BottomEnd))
+                Box(Modifier.matchParentSize()) { StatusBadge(stack.hiddenStatus) }
             }
         }
     }
 }
 
-/** A warning when the account needs you, a spinner while it connects; a cut-out in the background colour. */
+/**
+ * 14 dp, where the picture's mark would be (centred at 84% of 30 dp): a warning when the account needs you, a spinner while
+ * it connects. A cut-out in the background colour, like the marks.
+ */
 @Composable
-private fun StatusBadge(status: Inbox.AccountStack.Status?, modifier: Modifier) {
+private fun StatusBadge(status: Inbox.AccountStack.Status?) {
     status ?: return
-    Box(modifier.size(14.dp).background(MaterialTheme.colorScheme.background, CircleShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.offset(30.dp * 0.84f - 7.dp, 30.dp * 0.84f - 7.dp).size(14.dp).background(MaterialTheme.colorScheme.background, CircleShape), contentAlignment = Alignment.Center) {
         when (status) {
             Inbox.AccountStack.Status.NEEDS_YOU -> Icon(Icons.warning, null, Modifier.size(10.dp), tint = Status.warn)
             Inbox.AccountStack.Status.CONNECTING -> CircularProgressIndicator(Modifier.size(9.dp), strokeWidth = 1.5.dp, color = MaterialTheme.colorScheme.onSurface)
@@ -548,9 +563,16 @@ private fun FirstThatFits(count: Int, option: @Composable (Int) -> Unit) {
     }
 }
 
-/** I1's row: unread dot, 52 dp avatar (with the account's mark in All), name, time, a two-line preview. */
+/**
+ * I1's row: unread dot, 52 dp avatar (with the account's mark in All), name, time, a two-line preview. A person with a
+ * story up (`story`) has its ring, and the ringed picture is a button of its own that opens the story (design v4 B): the
+ * rest of the row opens the chat, and holding the picture (`hold`) opens the row's menu as holding the row does.
+ */
 @Composable
-fun ChatRow(room: Room, showsMark: Boolean, times: Inbox.TimeFormats, modifier: Modifier = Modifier) {
+fun ChatRow(
+    room: Room, showsMark: Boolean, times: Inbox.TimeFormats, modifier: Modifier = Modifier, story: Pair<Story.Target, Story.Ring>? = null,
+    hold: () -> Unit = {},
+) {
     val unread = room.isUnread
     val typing = room.typing.any { it != AppModel.ME }
     val preview = Inbox.preview(room, AppModel.ME, if (room.bridge?.isDM == false) AppModel.profiles else emptyMap())
@@ -558,11 +580,11 @@ fun ChatRow(room: Room, showsMark: Boolean, times: Inbox.TimeFormats, modifier: 
     val time = if (room.lastMessage == null) "" else Inbox.timeLabel(room.lastActivity, System.currentTimeMillis(), ZoneId.systemDefault(), times)
     val identity = identityOf(room)
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    // "Kivo Studio, via Tamo account, 2 unread, You sent a reel, 9:41" (DESIGN §3.7).
+    // "Kivo Studio, via Tamo account, 2 unread, new story, You sent a reel, 9:41" (DESIGN §3.7): a ring is always said in words.
     val spoken = listOfNotNull(
-        room.name, if (AppModel.accounts.size > 1) identity?.let { "via ${it.name} account" } else null,
+        room.name, if (AppModel.hasSeveralAccounts) identity?.let { "via ${it.name} account" } else null,
         maxOf(room.notificationCount, room.highlightCount).let { if (it > 0) "$it unread" else if (room.isMarkedUnread) "marked unread" else null },
-        if (typing) "typing" else draft?.let { "Draft: $it" } ?: preview?.text, time,
+        story?.second?.spoken, if (typing) "typing" else draft?.let { "Draft: $it" } ?: preview?.text, time,
     ).filter { it.isNotEmpty() }.joinToString(", ")
     Row(
         modifier.fillMaxWidth().heightIn(min = 76.dp).padding(end = 16.dp, top = 10.dp, bottom = 10.dp)
@@ -573,7 +595,8 @@ fun ChatRow(room: Room, showsMark: Boolean, times: Inbox.TimeFormats, modifier: 
             if (unread) Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.onBackground, CircleShape)) // never coloured
         }
         Box {
-            ChatAvatar(room, 52.dp)
+            if (story != null) StoryButton(story.first, story.second, room.name, 52.dp, hold = hold) { ChatAvatar(room, 52.dp) }
+            else ChatAvatar(room, 52.dp)
             if (showsMark) MarkOnAvatar(identity, 52.dp)
         }
         Spacer(Modifier.width(12.dp))
