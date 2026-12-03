@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -85,23 +84,20 @@ fun AccountTag(identity: AccountIdentity, modifier: Modifier = Modifier, compact
 }
 
 /**
- * One of *your* accounts: its picture with a gap and a ring in the account's colour, drawn outside `size`; with `mark`,
- * the mark at the picture's bottom end (84%, 40% of its size, as iOS's `AccountAvatar`).
+ * One of *your* accounts: its picture, with `mark` the account's mark at its bottom end (84%, 40% of its size, as iOS's
+ * `AccountAvatar`). Never a ring: a ring is a story (design v4). The mark says whose the picture is, so it shows with two
+ * or more accounts (`AppModel.hasSeveralAccounts`), and always where it's chosen (O5, O6, A2); its cut-out reaches about
+ * 3 dp past the picture.
  */
 @Composable
 fun AccountAvatar(identity: AccountIdentity?, url: String?, name: String, size: Dp, mark: Boolean = false) {
-    val line = if (size <= 32.dp) 1.5.dp else 2.dp
-    Box(
-        Modifier.size(size + line * 4)
-            .then(if (identity != null) Modifier.border(line, identity.color.fillColor, CircleShape) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(Modifier.size(size)) {
         Picture(url, name, size)
         if (mark && identity != null) {
             val markSize = maxOf(12.dp, size * 0.4f)
-            // From the box's corner: the ring's room, then the mark's centre at 84% of the picture.
-            val at = line * 2 + size * 0.84f - markSize / 2 - line
-            Box(Modifier.align(Alignment.TopStart).offset(at, at)) { AccountMark(identity, markSize, ring = line) }
+            val ring = if (size <= 32.dp) 1.5.dp else 2.dp
+            val at = size * 0.84f - markSize / 2 - ring // the mark's centre at 84% of the picture
+            Box(Modifier.offset(at, at)) { AccountMark(identity, markSize, ring = ring) }
         }
     }
 }

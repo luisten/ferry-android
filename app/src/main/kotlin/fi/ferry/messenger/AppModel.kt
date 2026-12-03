@@ -23,6 +23,7 @@ import fi.ferry.messenger.model.MessagesPage
 import fi.ferry.messenger.model.PendingMessage
 import fi.ferry.messenger.model.RecentReactions
 import fi.ferry.messenger.model.Room
+import fi.ferry.messenger.model.Story
 import fi.ferry.messenger.model.Timeline
 import fi.ferry.messenger.model.UserProfile
 import fi.ferry.messenger.model.get
@@ -57,6 +58,10 @@ object AppModel {
     var requestsSeen by mutableStateOf(mapOf<String, Long>()); private set
     /** The people in our chats by user ID: names, pictures and @handles, from the engine. */
     var profiles by mutableStateOf(mapOf<String, UserProfile>()); private set
+    /** People's stories by account, then user ID: the engine's `Stories` updates, drawn as rings (`storyRing`). */
+    var stories by mutableStateOf(mapOf<String, Map<String, Story.State>>()); private set
+    /** The story on screen (`StoryViewer`, over whatever opened it). */
+    var storyTarget by mutableStateOf<Story.Target?>(null)
     /** Every account's first page has arrived (or its connection failed): the inbox can tell loading from empty. */
     var initialSyncDone by mutableStateOf(false); private set
     /** A new login is with the engine. */
@@ -172,6 +177,7 @@ object AppModel {
         demoReaction: Boolean = false,
         demoGroupOlder: Int = 0,
         demoGroupExtra: Int = 0,
+        demoOne: Boolean = false,
     ) {
         forcedSignedOut = signedOut
         if (started) return
@@ -182,7 +188,7 @@ object AppModel {
         Notifier.channels(appContext)
         MediaFiles.init(context)
         Outgoing.sweep(context)
-        if (demo) return loadDemo(demoSignedOut, demoIncoming, demoBusy, demoReaction, demoGroupOlder, demoGroupExtra)
+        if (demo) return loadDemo(demoSignedOut, demoIncoming, demoBusy, demoReaction, demoGroupOlder, demoGroupExtra, demoOne)
         requestRoom?.let { IGCore.setDebug(false, it.encodeToByteArray()) }
         prefs = context.getSharedPreferences("ferry", Context.MODE_PRIVATE)
         sessions = Sessions(context)
@@ -201,15 +207,17 @@ object AppModel {
         if (ids.isNotEmpty()) EngineService.start(appContext) // E8: connected while closed
     }
 
-    /** `signedOut`: Kivo Studio needs a login (the banner, the thread's bar, A3). */
-    private fun loadDemo(signedOut: Boolean, incoming: Boolean, busy: Boolean, reaction: Boolean, groupOlder: Int, groupExtra: Int) {
-        viewers += Demo.viewers
-        for (id in Demo.viewers.keys) statuses[id] = Status(if (signedOut && id == Demo.KIVO) "BAD_CREDENTIALS" else "CONNECTED", null, now())
+    /** `signedOut`: Kivo Studio needs a login (the banner, the thread's bar, A3). `one`: Tamo only (no marks, no account labels). */
+    private fun loadDemo(signedOut: Boolean, incoming: Boolean, busy: Boolean, reaction: Boolean, groupOlder: Int, groupExtra: Int, one: Boolean) {
+        val ids = if (one) setOf(Demo.TAMO) else Demo.viewers.keys
+        viewers += Demo.viewers.filterKeys { it in ids }
+        for (id in ids) statuses[id] = Status(if (signedOut && id == Demo.KIVO) "BAD_CREDENTIALS" else "CONNECTED", null, now())
         roomsState.value = Demo.rooms(now(), busy, groupExtra).associateByTo(mutableMapOf()) { it.id }
+        stories = Demo.stories(now())
         // `--ei group_older <n>`: the group opens from five messages and its spinner loads the rest (`loadOlder`).
         if (groupOlder > 0) rooms["!debug-group"]?.let { debugOlder = Demo.mailboxCopy(it, groupOlder).toMutableList() }
         profiles = Demo.profiles
-        loaded += Demo.viewers.keys
+        loaded += ids
         updateAccounts()
         updateInitialSync()
         // `--ez incoming true`: Noor writes 10 s in, as a live update would bring it (A8's notification).
@@ -268,6 +276,7 @@ object AppModel {
         write(VIEWERS, viewers)
         composers.keys.filter { rooms[it]?.bridge?.receiver == id }.forEach { composers.remove(it)?.discard() }
         roomsState.value.values.removeAll { it.bridge?.receiver == id }
+        stories = stories - id
         identities = identities - id
         write(IDENTITIES, identities)
         if (scopeKey == id) selectScope(Inbox.Scope.All)
@@ -554,6 +563,119 @@ object AppModel {
         markedUnread = if (unread) markedUnread + room.id else markedUnread - room.id
         write(MARKED_UNREAD, markedUnread)
         refresh()
+    }
+
+    // Stories (design v4). The engine decides what Instagram is asked (core/chat/stories.go).
+
+    /** Two or more accounts: only then do marks and account labels say whose something is (DESIGN §3.6 rule 6). */
+    val hasSeveralAccounts: Boolean get() = accounts.size > 1
+
+    /** The ring on `user`'s picture in `room`: none for us, in a request, or once the story's 24 hours are over. */
+    fun storyRing(user: String?, room: Room, now: Long = System.currentTimeMillis()): Story.Ring? {
+        if (user == null || user == ME || Inbox.isRequest(room)) return null
+        val account = room.bridge?.receiver ?: return null
+        return Story.ring(stories[account]?.get(user), now)
+    }
+
+    /** The account that opens a chat's stories, named only when there's another to tell it from. */
+    fun storyAccount(room: Room?): AccountIdentity? = if (hasSeveralAccounts) room?.bridge?.receiver?.let { identities[it] } else null
+
+    /** A DM's story: the other person's, with its ring. */
+    fun story(room: Room): Pair<Story.Target, Story.Ring>? {
+        val user = Inbox.contactUserID(room, ME) ?: return null
+        return storyRing(user, room)?.let { Story.Target(room.id, user) to it }
+    }
+
+    /** Whether "View Story" has been said once, on any account: "Not Now" doesn't use it up. The demo's lasts the launch. */
+    var storyNoticeShown: Boolean
+        get() = if (demo) demoNoticeShown else prefs.getBoolean(STORY_NOTICE, false)
+        set(value) {
+            if (demo) demoNoticeShown = value else prefs.edit().putBoolean(STORY_NOTICE, value).apply()
+        }
+    private var demoNoticeShown = false
+
+    @Serializable
+    private data class StoryAnswer(val reel: Story.Reel? = null, val seq: Long? = null)
+
+    /**
+     * Opens a story: one read on Instagram, or none when the story has ended by our clock. Never by itself: the viewer
+     * calls it once per open and on "Try Again". `done` on the main thread, once the ring's update is in.
+     */
+    fun loadStory(target: Story.Target, done: (Story.Load) -> Unit) {
+        val room = rooms[target.room] ?: return done(Story.Load.Failed)
+        if (demo) {
+            main.postDelayed({ done(Demo.storyLoad(target, storyRing(target.user, room), now())) }, 300)
+            return
+        }
+        thread {
+            val answer = IGCore.story(room.id.encodeToByteArray(), target.user.encodeToByteArray())?.decodeToString()
+            val failure = answer?.let { runCatching { json.decodeFromString<Failure>(it) }.getOrNull() }
+            val read = answer?.let { runCatching { json.decodeFromString<StoryAnswer>(it) }.getOrNull() }
+            main.post {
+                when {
+                    failure?.error != null -> done(if (failure.code == "TRANSIENT_DISCONNECT") Story.Load.Offline else Story.Load.Failed)
+                    read == null -> done(Story.Load.Failed)
+                    else -> afterSeq(read.seq ?: 0) { done(read.reel?.let { Story.Load.Opened(it) } ?: Story.Load.Ended) }
+                }
+            }
+        }
+    }
+
+    /**
+     * An item has been on screen for about a second: they'll see this chat's account in its viewers. The engine sends it
+     * once per item, and only past Instagram's seen time; after the newest one the ring turns grey.
+     */
+    fun storySeen(item: Story.Item, target: Story.Target, last: Boolean) {
+        val room = rooms[target.room] ?: return
+        if (demo) { // made-up: grey here once the newest has counted, nothing sent
+            val account = room.bridge?.receiver ?: return
+            val state = stories[account]?.get(target.user)
+            if (last && state != null) stories = stories + (account to stories.getValue(account) + (target.user to state.copy(seen = true)))
+            return
+        }
+        thread { IGCore.storySeen(room.id.encodeToByteArray(), target.user.encodeToByteArray(), item.id.encodeToByteArray()) }
+    }
+
+    /** Our like on an item, or taking it back: not a message. `done(false)` when Instagram didn't take it. */
+    fun setStoryLiked(on: Boolean, item: Story.Item, target: Story.Target, done: (Boolean) -> Unit) {
+        val room = rooms[target.room] ?: return done(false)
+        if (demo) return done(true) // made-up: the heart turns, nothing is sent
+        thread {
+            val answer = IGCore.storyLike(room.id.encodeToByteArray(), target.user.encodeToByteArray(), item.id.encodeToByteArray(), on)
+            val ok = failure(answer?.decodeToString()) == null
+            main.post { done(ok) }
+        }
+    }
+
+    /**
+     * A reply to an item: a message in our DM with them (`reel.replyRoom`), on that chat's send line (A12), with a local
+     * echo there until Instagram's own arrives (the story's card with these words under it). A failed one leaves no echo:
+     * the viewer offers the retry, and "Tap to retry" in the chat would send plain text. The demo's fails, as its sends do.
+     */
+    fun replyToStory(text: String, item: Story.Item, reel: Story.Reel, target: Story.Target, done: (Boolean) -> Unit) {
+        val from = rooms[target.room]
+        val dm = reel.replyRoom?.let { rooms[it] }
+        if (from == null || dm == null) return done(false)
+        if (demo) {
+            main.postDelayed({ done(false) }, DEMO_SEND_MS)
+            return
+        }
+        val pending = PendingMessage(newOTID(), buildJsonObject { put("msgtype", "m.text"); put("body", text) }, now(), PendingMessage.State.Sending)
+        dm.addPending(pending)
+        refresh()
+        sends.submit(dm.id) {
+            val answer = runCatching {
+                IGCore.storyReply(from.id.encodeToByteArray(), target.user.encodeToByteArray(), item.id.encodeToByteArray(),
+                    text.encodeToByteArray(), pending.txnID.encodeToByteArray())?.decodeToString()
+            }.getOrNull()
+            val ok = failure(answer) == null
+            val id = answer?.let { runCatching { json.decodeFromString<IG.Result>(it).id }.getOrNull() }?.takeIf { it.isNotEmpty() }
+            main.post {
+                if (ok) dm.updatePending(pending.txnID, PendingMessage.State.Sent(id ?: pending.txnID)) else dm.removePending(pending.txnID)
+                refresh()
+                done(ok)
+            }
+        }
     }
 
     // New message (DESIGN N1)
@@ -843,6 +965,11 @@ object AppModel {
             }
             "Room" -> apply(update)
             "RoomRemoved" -> update.room?.let { roomsState.value.remove(it) }
+            "Stories" -> update.stories?.let { changed ->
+                val mine = stories[id].orEmpty().toMutableMap()
+                for ((user, state) in changed) if (state == null) mine.remove(user) else mine[user] = state
+                stories = stories + (id to mine)
+            }
         }
     }
 
@@ -886,6 +1013,7 @@ object AppModel {
     private const val ARCHIVED = "archived"
     private const val MARKED_UNREAD = "markedUnread"
     private const val RECENT_REACTIONS = "reactions.recent"
+    private const val STORY_NOTICE = "story.noticeShown"
     private const val LOCAL = "local:"
     private const val DEMO_SEND_MS = 600L
 }

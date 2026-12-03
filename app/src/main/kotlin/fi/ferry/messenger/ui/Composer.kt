@@ -368,8 +368,7 @@ fun Composer(
             verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Box(Modifier.padding(bottom = 2.dp).semantics(mergeDescendants = true) { contentDescription = "Sending as $account" }) {
-                AccountAvatar(identity, login?.profile?.avatar, account, 28.dp)
-                MarkOnAvatar(identity, 28.dp, 12.dp)
+                AccountAvatar(identity, login?.profile?.avatar, account, 28.dp, mark = AppModel.hasSeveralAccounts)
             }
             // While recording the field gives way to the strip; the mic stays where it is (it holds the press).
             if (recording) Box(Modifier.weight(1f)) {
@@ -727,8 +726,11 @@ private fun Thumbnail(item: ComposerItem, size: Dp, modifier: Modifier = Modifie
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RequestBar(requester: String, identity: AccountIdentity?, accept: () -> Unit, delete: () -> Unit, replyInstead: () -> Unit) {
-    val title = Inbox.requestTitle(requester, identity?.name)
+fun RequestBar(
+    requester: String, identity: AccountIdentity?, showsAccount: Boolean = true, accept: () -> Unit, delete: () -> Unit, replyInstead: () -> Unit,
+) {
+    // With one account there's no tag: "@lena.ortiz wants to message you." Accept keeps the account's colour.
+    val title = Inbox.requestTitle(requester, identity?.name?.takeIf { showsAccount })
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp)).padding(14.dp),
@@ -738,7 +740,7 @@ fun RequestBar(requester: String, identity: AccountIdentity?, accept: () -> Unit
         FlowRow(Modifier.clearAndSetSemantics { contentDescription = title.spoken; heading() },
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title.shown, Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            if (identity != null) AccountTag(identity, Modifier.align(Alignment.CenterVertically), compact = true)
+            if (identity != null && showsAccount) AccountTag(identity, Modifier.align(Alignment.CenterVertically), compact = true)
         }
         Text("They won't see that you've read this until you accept.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

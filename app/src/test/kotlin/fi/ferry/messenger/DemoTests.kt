@@ -5,6 +5,7 @@ import fi.ferry.messenger.model.Inbox
 import fi.ferry.messenger.model.JoinedRoom
 import fi.ferry.messenger.model.MessageKind
 import fi.ferry.messenger.model.MessagesPage
+import fi.ferry.messenger.model.Story
 import fi.ferry.messenger.model.Timeline
 import fi.ferry.messenger.ui.Connecting
 import fi.ferry.messenger.ui.Connecting.Step
@@ -115,6 +116,40 @@ class DemoTests {
         val caption = fi.ferry.messenger.model.ShareCaption.of(reel.content)
         assertEquals("tidepool.films", caption.author)
         assertTrue(caption.caption!!.lines().size > 2) // longer than the player's two lines
+    }
+
+    /** iOS 1.10's made-up stories: Noor new, Jonas for close friends, Elena seen; Maya new and Theo seen in the group. */
+    @Test fun theDemoHasAStoryInEachState() {
+        val stories = Demo.stories(now)
+        fun ring(account: String, fbid: String) = Story.ring(stories[account]?.get(IGAdapter.user(fbid)), now)
+        assertEquals(Story.Ring.NEW, ring(Demo.TAMO, "17841400000000201"))
+        assertEquals(Story.Ring.CLOSE_FRIENDS, ring(Demo.TAMO, "17841400000000203"))
+        assertEquals(Story.Ring.SEEN, ring(Demo.KIVO, "17841400000000204"))
+        assertEquals(Story.Ring.NEW, ring(Demo.TAMO, "17841400000000102"))
+        assertEquals(Story.Ring.SEEN, ring(Demo.TAMO, "17841400000000101"))
+        assertNull(ring(Demo.KIVO, "17841400000000201")) // Noor's story is for the account that chats with her
+    }
+
+    /** It opens on the first item not seen; a DM's reply goes to that DM, a group member's nowhere; `--es story` opens it otherwise. */
+    @Test fun theDemosStoryOpensWhereItsRingSays() {
+        val jonas = Story.Target("!debug-demo-3", IGAdapter.user("17841400000000203"))
+        val opened = (Demo.storyLoad(jonas, Story.Ring.CLOSE_FRIENDS, now) as Story.Load.Opened).reel
+        assertEquals(2, opened.start)
+        assertEquals(listOf(false, false, true), opened.items.map { it.closeFriends })
+        assertEquals("!debug-demo-3", opened.replyRoom)
+        assertEquals(Demo.storyPhotos, opened.items.map { it.url }) // the photos MainActivity draws
+        assertTrue(opened.items.all { it.canReply && !it.isVideo })
+        val maya = Story.Target("!debug-group", IGAdapter.user("17841400000000102"))
+        assertNull((Demo.storyLoad(maya, Story.Ring.NEW, now) as Story.Load.Opened).reel.replyRoom)
+        assertEquals(Story.Load.Ended, Demo.storyLoad(jonas, null, now))
+        try {
+            Demo.storyOutcome = "offline"
+            assertEquals(Story.Load.Offline, Demo.storyLoad(jonas, Story.Ring.NEW, now))
+            Demo.storyOutcome = "noreplies"
+            assertTrue((Demo.storyLoad(jonas, Story.Ring.NEW, now) as Story.Load.Opened).reel.items.none { it.canReply })
+        } finally {
+            Demo.storyOutcome = ""
+        }
     }
 
     @Test fun connectingShowsTamoSyncedOrKivoFailed() {

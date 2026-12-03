@@ -114,8 +114,9 @@ object IG {
 
     /**
      * What `IGNextEvent` hands over, in order: an account's event (`Connected`, `Disconnected`, `AuthError`, a retry's
-     * `Login` or `LoginFailed`) or a chat's change (`Room`: an update with the people and reply targets that came with
-     * it; `RoomRemoved`; New Message's `Draft`; `RoomMoved` from a draft `to` its chat).
+     * `Login` or `LoginFailed`), a chat's change (`Room`: an update with the people and reply targets that came with
+     * it; `RoomRemoved`; New Message's `Draft`; `RoomMoved` from a draft `to` its chat), or people's story rings that
+     * changed (`Stories`, by user ID; null: no story any more).
      */
     @Serializable
     data class Update(
@@ -131,6 +132,8 @@ object IG {
         val profiles: Map<String, UserProfile>? = null,
         val related: List<Event>? = null,
         val to: String? = null,
+        /** `Stories` (no room: it's the account's): people's rings that changed, by user ID; null, no story any more. */
+        val stories: Map<String, Story.State?>? = null,
         /** `Login`: the viewer. */
         val viewer: Viewer? = null,
     )

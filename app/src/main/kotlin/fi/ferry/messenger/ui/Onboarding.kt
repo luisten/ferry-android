@@ -116,8 +116,8 @@ fun ConnectingScreen(id: String, retry: () -> Unit, next: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             FerryDeck(150.dp, Modifier.padding(top = 32.dp), bob = { if (bobbing) Crossing.pose(clock.floatValue).bob else 0f }) {
-                // A neutral ring until O5 picks a colour.
-                Box(Modifier.size(96.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape), contentAlignment = Alignment.Center) {
+                // No mark until O5 picks one, and no ring: a grey ring is a story that's been seen (design v4).
+                Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                     Picture(login?.profile?.avatar, login?.displayName.orEmpty(), 88.dp)
                 }
             }
@@ -255,8 +255,9 @@ private fun AddAnotherScreen(id: String, connect: () -> Unit, notNow: () -> Unit
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             FerryDeck(210.dp, Modifier.padding(top = 80.dp, bottom = 12.dp)) {
-                // 16 dp between the pictures: the ring takes 4 of them outside the avatar's.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Side by side, never over each other (principle 9), 16 dp apart. The mark shows even for one account:
+                // this is where it was chosen.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     AccountAvatar(identity, login?.profile?.avatar, identity?.name ?: login?.displayName.orEmpty(), 88.dp, mark = true)
                     Seat()
                 }
