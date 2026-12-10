@@ -33,6 +33,10 @@ object IGCore {
         room: ByteArray, path: ByteArray, mime: ByteArray, voice: Boolean, replyTo: ByteArray, otid: ByteArray,
     ): ByteArray?
     @JvmStatic external fun resolveMedia(room: ByteArray, message: ByteArray): ByteArray?
+    @JvmStatic external fun story(room: ByteArray, user: ByteArray): ByteArray?
+    @JvmStatic external fun storySeen(room: ByteArray, user: ByteArray, item: ByteArray): ByteArray?
+    @JvmStatic external fun storyLike(room: ByteArray, user: ByteArray, item: ByteArray, on: Boolean): ByteArray?
+    @JvmStatic external fun storyReply(room: ByteArray, user: ByteArray, item: ByteArray, text: ByteArray, otid: ByteArray): ByteArray?
     @JvmStatic external fun react(room: ByteArray, message: ByteArray, emoji: ByteArray, remove: Boolean): ByteArray?
     @JvmStatic external fun edit(room: ByteArray, message: ByteArray, text: ByteArray): ByteArray?
     @JvmStatic external fun unsend(room: ByteArray, message: ByteArray): ByteArray?

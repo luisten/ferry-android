@@ -10,6 +10,7 @@ import fi.ferry.messenger.model.MessageKind
 import fi.ferry.messenger.model.MessagesPage
 import fi.ferry.messenger.model.PendingMessage
 import fi.ferry.messenger.model.Room
+import fi.ferry.messenger.model.Story
 import fi.ferry.messenger.model.UserProfile
 import fi.ferry.messenger.model.emptyObject
 import kotlinx.serialization.json.JsonElement
@@ -32,6 +33,11 @@ import java.time.ZoneId
  * without a URL, and the iOS group's reactions. Switches (`MainActivity`): `--ez reaction true` brings a reaction to
  * Jonas Berg 10 s in, `--ei group_older <n>` opens the group from a five-message window with `n` pages of 20 older
  * messages after the group's own, `--ei group_extra <n>` adds `n` unread messages to the group.
+ *
+ * iOS 1.10's made-up stories (`stories`): Noor's new, Jonas's new for close friends, Elena's seen; in the group, Maya's
+ * new and Theo's seen. They open on three drawn photos (`MainActivity` draws them) and send nothing. `--es story
+ * ended|offline|failed|noreplies` opens them that way instead, `--ez story_video true` makes the second item the debug
+ * clip, `--ei story_seconds <n>` keeps a photo up n seconds instead of 5; `--ez one true` is the demo with Tamo only.
  */
 object Demo {
     const val TAMO = "17841400000000301"
@@ -49,6 +55,16 @@ object Demo {
 
     /** Mira Holt's two videos (ours and a reel): the player opens on them, from the clip `MainActivity` caches under these links. */
     val videos = listOf(OWN_VIDEO, REEL_VIDEO)
+    /** The made-up story's video (`--ez story_video true`): the same clip, cached under this link too. */
+    const val STORY_VIDEO = "https://scontent.example.invalid/v/demo-story-video.mp4"
+    /** The made-up story's three photos, drawn by `MainActivity` and cached under these links. */
+    val storyPhotos = (1..3).map { "https://scontent.example.invalid/v/demo-story-$it.jpg" }
+
+    /** `--es story`: what opening a made-up story comes to instead of its photos (`ended`, `offline`, `failed`, `noreplies`). */
+    var storyOutcome = ""
+    var storyVideo = false
+    /** `--ei story_seconds`: how long a photo stays (ms), so a check by hand doesn't race five seconds. */
+    var storyPhotoMS: Long? = null
 
     /** `--ez connecting true`: O4 for Tamo (connected, its chats synced), or with `signed_out` for Kivo (failed). */
     fun connecting(signedOut: Boolean) = if (signedOut) KIVO else TAMO
@@ -135,6 +151,43 @@ object Demo {
         val q = query.trim().lowercase()
         if (listOfNotNull(p.name, p.handle).none { q in it.lowercase() }) null
         else BridgeAPI.Contact(user.removePrefix("@ig_"), p.name, p.avatarURL, p.handle?.let { listOf("instagram:$it") })
+    }
+
+    /**
+     * Who has a story up in the demo, by account then user: Noor's is new, Jonas's new for close friends, Elena's seen;
+     * in the group, Maya's is new and Theo's seen. Nothing about them comes from Instagram or goes to it.
+     */
+    fun stories(now: Long): Map<String, Map<String, Story.State>> {
+        val until = now + 20 * 3_600_000L
+        fun of(handle: String) = chats.first { it.handle == handle }.let { it.account to IGAdapter.user(it.fbid) }
+        val out = mutableMapOf<String, MutableMap<String, Story.State>>()
+        for ((who, state) in listOf(of("noor.haddad") to Story.State(false, until), of("elena.rossi") to Story.State(true, until),
+            of("jonas.berg") to Story.State(false, until, closeFriendsUntil = until), (TAMO to maya) to Story.State(false, until),
+            (TAMO to theo) to Story.State(true, until))) {
+            out.getOrPut(who.first) { mutableMapOf() }[who.second] = state
+        }
+        return out
+    }
+
+    /**
+     * A made-up story: three photos (the last for close friends when the ring says so), opened where its ring says. A
+     * reply goes to the DM it was opened from; a group member has none, as someone we've never messaged.
+     */
+    fun storyLoad(target: Story.Target, ring: Story.Ring?, now: Long): Story.Load {
+        when (storyOutcome) {
+            "ended" -> return Story.Load.Ended
+            "offline" -> return Story.Load.Offline
+            "failed" -> return Story.Load.Failed
+        }
+        ring ?: return Story.Load.Ended
+        val items = listOf(1 to 190, 2 to 130, 3 to 40).map { (n, minutesAgo) ->
+            val video = storyVideo && n == 2
+            Story.Item("debug-story-$n", now - minutesAgo * 60_000L, isVideo = video, url = if (video) STORY_VIDEO else storyPhotos[n - 1],
+                preview = if (video) storyPhotos[1] else null, duration = if (video) 6.0 else null, canReply = storyOutcome != "noreplies",
+                closeFriends = ring == Story.Ring.CLOSE_FRIENDS && n == 3, seen = ring == Story.Ring.SEEN || (ring == Story.Ring.CLOSE_FRIENDS && n < 3))
+        }
+        val isDM = target.room.startsWith("!debug-demo-")
+        return Story.Load.Opened(Story.Reel(target.user, items, items.indexOfFirst { !it.seen }.coerceAtLeast(0), target.room.takeIf { isDM }))
     }
 
     /** `busy` (`--ez busy true`): Harbor Coffee read up to our reply, then 30 new messages, more than a screen. */

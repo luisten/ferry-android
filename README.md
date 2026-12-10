@@ -22,6 +22,8 @@ one inbox, and no feed, no Explore, no algorithm. It's the Android version of
   reply to it.
 - **Photos, videos, voice notes and GIFs,** sent and received, several photos and videos at once or one straight
   from the camera. Shared reels play right in the chat.
+- **Stories of the people you chat with.** A ring on someone's picture shows they have a story; tap it to watch,
+  reply or like. One person at a time: no row of stories, and nobody you don't chat with.
 - **Notifications** for new messages, also while the app is closed.
 - **Message requests,** opened without sending "Seen". Accept or delete them when you're ready.
 - **Primary and General** for business and creator accounts, plus an archive for chats you're done with.

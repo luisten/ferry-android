@@ -188,7 +188,8 @@ object Inbox {
 
     /**
      * The inbox's accounts, side by side and never over each other (principle 9): all of them up to three, else the
-     * first two and a "+N". A problem is a badge on its account's avatar, or on "+N" when that account is behind it.
+     * first two and a "+N". Each picture has one badge: its account's mark, or its problem in the mark's place; "+N" has
+     * the problem of an account behind it.
      */
     class AccountStack(accounts: List<Account>) {
         enum class Status { NEEDS_YOU, CONNECTING }
@@ -201,6 +202,9 @@ object Inbox {
         /** In Accounts order. */
         val shown: List<Account> = accounts.take(if (accounts.size <= 3) accounts.size else 2)
         val hidden: List<Account> = accounts.drop(shown.size)
+
+        /** With one account nothing needs telling apart: its picture has no mark (a problem still shows). */
+        val showsMarks: Boolean get() = shown.size + hidden.size > 1
 
         /** The "+N" badge: needs-you wins over connecting. */
         val hiddenStatus: Status?

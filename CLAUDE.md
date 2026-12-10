@@ -7,13 +7,14 @@ stage 3 of that repo's [docs/PLAN-android.md](https://github.com/luisten/ferry-m
 (A0–A9, done). That repo's CLAUDE.md is the reference for Instagram's behaviour, the chat model and the design
 (`docs/design/DESIGN.md`); this file holds what's Android's own.
 
-**Status:** 1.9 (`versionCode` 20, A87), at the iPhone app's 1.9: everything it has up to 1.7.1 and drafts (A86), plus in-app updates
-(A79–A84) and notifications while Ferry is closed (E8: a foreground service). Every decision since A12, and the known
+**Status:** 1.10 (`versionCode` 21), at the iPhone app's 1.10: everything it has up to 1.7.1, drafts (A86) and stories of the
+people you chat with (A88–A90, checked on the demo only), plus in-app updates (A79–A84) and notifications while Ferry is
+closed (E8: a foreground service). 1.9 (A87) is the last release. Every decision since A12, and the known
 limitations, are in [docs/DECISIONS.md](docs/DECISIONS.md) (its D1–D11 are this repo's, not the iOS repo's D series).
 Checked on the demo and the headless emulator, and live on the signed release build between the dummies (2026-11-17).
 Still open: days on a real phone for battery and phone makers' battery savers, and whether Instagram minds the
 always-on connection (A8); the release's install on a real phone (A9); TalkBack and haptics on a phone. The engine is
-pinned at 2d2db9d, iOS 1.7.1 (The engine).
+pinned at a47e971, iOS 1.10 (The engine).
 
 Where things are: `model/` is the iOS app's `Room`, `Timeline` and `Inbox` in Kotlin, tested on the engine's golden
 files and the Matrix-style fixtures; `AppModel` connects the stored accounts (`Sessions`) and applies the engine's
@@ -23,7 +24,8 @@ updates, sends through `SendQueue` with a local echo, and refuses a different ac
 are in `ui/`: `Welcome`, `Onboarding`, `InboxScreen` (account stack, scope chips, Folders menu, Requests card, search),
 `FolderScreen`, `ThreadScreen` (bubbles, groups, replies, reactions, "Seen", the start block, older pages, swipe to
 reply), `Composer` (the composer, the message menu, `+` and the camera), `Media` (the cards and the full-screen
-viewer), `NewMessageScreen`, `ChatInfo`, `Accounts` (each account's page, Remove Account, the signed-out prompt).
+viewer), `Stories` (the ring, the ringed picture's button, the story viewer; the model's `Story` is the pure half),
+`NewMessageScreen`, `ChatInfo`, `Accounts` (each account's page, Remove Account, the signed-out prompt).
 The README and the install guide are for users (plain words, no internals), and so is [CHANGELOG.md](CHANGELOG.md)
 ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)): a user-visible change adds a line under Unreleased.
 
@@ -33,7 +35,7 @@ The README and the install guide are for users (plain words, no internals), and 
 . docs/local/env.sh        # gitignored; sets JAVA_HOME (~/Library/Android/jdk/jdk-21.0.13+9/Contents/Home), ANDROID_HOME (~/Library/Android/sdk)
                            # and PATH (Homebrew's Go 1.27.3 in /opt/homebrew/bin, the JDK, platform-tools, emulator)
 ./gradlew assembleDebug                         # runs build-engine.sh (libigcore.so, arm64-v8a), then the APK
-./gradlew testDebugUnitTest                     # the model's and the screens' pure logic, on the JVM, 228, ~5 s (results: app/build/test-results)
+./gradlew testDebugUnitTest                     # the model's and the screens' pure logic, on the JVM, 240, ~5 s (results: app/build/test-results)
 ./gradlew assembleRelease                       # app/build/outputs/apk/release/app-release.apk; lintVitalRelease runs with it
 B=$ANDROID_HOME/build-tools/36.0.0; A=app/build/outputs/apk/release/app-release.apk
 $B/apksigner verify --print-certs $A            # one signer, CN=Ferry Messenger; its SHA-256 is the one in docs/INSTALL.md
@@ -65,8 +67,8 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
 
 ## The engine
 
-- **Pinned in `go.mod`** as `github.com/luisten/ferry-messenger/core` at a commit (pseudo-version; now `2d2db9d`, the
-  iOS repo's 1.7.1: the link shim unwrapped, A77), its `cmd/igcore` named by a `tool` line so `go mod tidy` keeps it. Bump:
+- **Pinned in `go.mod`** as `github.com/luisten/ferry-messenger/core` at a commit (pseudo-version; now `a47e971`, the
+  iOS repo's 1.10: stories, A88), its `cmd/igcore` named by a `tool` line so `go mod tidy` keeps it. Bump:
   `GOTOOLCHAIN=local go get -tool github.com/luisten/ferry-messenger/core/cmd/igcore@<commit>` and `GOTOOLCHAIN=local go mod tidy`
   (`build-engine.sh` checks the Go version the same way; a plain `go` command may download a newer toolchain), then check that
   `go.mod`'s `replace` still matches core's own (Go doesn't carry a dependency's `replace` over: without it the build
@@ -83,7 +85,7 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   builds the worktree's engine. Once the user merges it there, pin that commit and delete `go.work`.
 - `IGCore.pause()`/`unpause()` (`IGPause`/`IGUnpause`) are declared and never called: E8 keeps the sockets open. `IGStop`
   marks an account removed (Remove Account and a refused re-login are its two callers, as intended).
-- The library is ~17.9 MB (17,862,552 bytes at 2d2db9d), stored uncompressed and 16 KB-aligned in the APK (Android 15+ phones need the alignment;
+- The library is ~17.9 MB (17,898,264 bytes at a47e971), stored uncompressed and 16 KB-aligned in the APK (Android 15+ phones need the alignment;
   NDK r30 does it). arm64-v8a only (`abiFilters`).
 
 ## Invariants
@@ -110,13 +112,18 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   `DemoTests` pins what each shows): `incoming` (Noor, 10 s in), `busy` (Harbor Coffee opens unread), `reaction` (a 😮
   reaction and its log entry in Jonas Berg's chat, 10 s in), `clipboard` (two made-up JPEGs on the clipboard), `update` (a real update check now, A79), `--ei
   group_older n` (the group pages in from its newest five, then n pages of 20), `--ei group_extra n` (n more unread in
-  the group), `signed_out`, `naming`, `connecting` (O4 for Tamo, then O5; with `signed_out`, O4 failed for Kivo). Always there: Ada Lind (days, links, emoji, a tombstone, a failed message),
+  the group), `signed_out`, `naming`, `connecting` (O4 for Tamo, then O5; with `signed_out`, O4 failed for Kivo), `one` (Tamo only: no marks, no account
+  labels), and for the made-up stories (Noor new, Jonas for close friends, Elena seen; Maya new and Theo seen in the
+  group; three drawn photos, nothing sent) `--es story ended|offline|failed|noreplies`, `story_video` (the second item is
+  the debug clip) and `--ei story_seconds n` (a photo stays n seconds). Always there: Ada Lind (days, links, emoji, a tombstone, a failed message),
   Ravi Shah (a reaction log entry), Elena's photo without a URL, Mira Holt's two videos (ours, and a loaded reel with a
   long caption) that open the player on a 6 s clip of debug builds' own (`src/debug/assets`, cached at each demo launch, A76). The demo's `markRead` does nothing and its sends fail
   after 0.6 s (through the send line, so the order shows).
 - **Live checks use the two dummies only** (stand-ins `tamoveska` personal, `kivostudio` professional; real names only
   in the iOS repo's gitignored `docs/local/test-accounts.md`). Every login, launch, send and "Seen" is an Instagram
-  action: count them (C6) and report them.
+  action: count them (C6) and report them. Stories: the rings cost nothing; opening one is a read; each item on screen
+  for about a second is a "seen" the other person sees, and so are a like and a reply. A check needs a story that's up:
+  ask the user for one first. The `igcore_demo` AVD holds no stored session, so installing and the demo connect nothing.
 - **The repo is public** (`luisten/ferry-android`, since 2026-11-18, with a fresh history): no cookies, tokens, real
   account names or home-directory paths in tracked files. Commit freely; **push only when the user asks**, after the scans in
   Commands. Commits and tags use the GitHub no-reply author (`git config user.email` must print it before a commit;
@@ -187,6 +194,15 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   Demo switches: `--ez signed_out true` (Kivo signed out), `--ez naming true` (O5 for Tamo), `--ez connecting true`
   (O4 for Tamo; with `signed_out`, failed for Kivo); live, `--es
   signed_out_account <id>` shows that account signed out (locally, nothing sent) until it logs in again (A3's check).
+- **Stories** (A88–A90, iOS 1.10, design v4): **a ring is a story, never an account.** The engine says whose story is
+  up, new or seen (`Stories` updates: `AppModel.stories`, `storyRing`, `story(room)`) and decides everything asked of
+  Instagram (never in a request, one read per open, "seen" once per item, a like or a reply counts as seen); the app's
+  clock only ends a ring after its 24 hours. Rings show on a person's picture in a chat they're part of (inbox rows,
+  General and Archived too, the thread header, the start block, Chat Info, member rows, the person card, group faces),
+  never on a group's own picture, in a request, in search or on your own pictures. A ringed picture is `StoryButton`
+  (group faces and member rows open the person card, which has View Story); the ⋮ menu has View Story too. Every way in
+  sets `AppModel.storyTarget`, and `App()` shows `StoryViewer` over whatever is open. The notice shows once ever
+  (`storyNoticeShown`), before anything is fetched. `StoryColor.closeFriends` is the star's, for the star only.
 - **Notifications** (E8 = option 1, 2026-10-22; option 3, a relay and FCM shared with iOS, is the later decision):
   `EngineService` (type `remoteMessaging`, started with the first account, at boot and after an update (`MY_PACKAGE_REPLACED`,
   A84: an `adb install -r` with a stored live session connects it), stopped with the last one; never in the demo) holds the process, and so the engine's connections, with a silent "Connected" notification. A live
@@ -277,8 +293,10 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   .m4a, 44.1 kHz mono 64 kbit/s, sent as audio/mp4 with the voice flag; a tap records hands-free, a hold sends when
   let go after a second, five minutes sends itself, leaving the thread or the app throws it away.
 - **Colour means account** (DESIGN §0.1): the theme replaces Material's tonal palette with greys (`ui/Theme.kt`); the
-  only colours are the accounts' (`AccountColor`: fill, ink, wash), each always with its mark or name, and Welcome's sea
-  (`Scenery`, scenery only: never text, a control or chrome). Grouped pages (O5, A1, A2, Chat Info, New Message) use `Grouped.page` and
+  only colours are the accounts' (`AccountColor`: fill, ink, wash), each always with its mark or name, Welcome's sea
+  (`Scenery`, scenery only: never text, a control or chrome) and a close-friends story's small star (`StoryColor`). Your
+  own pictures (`AccountAvatar`) never have a ring; their mark shows with two or more accounts (`hasSeveralAccounts`),
+  always in O5, O6 and A2, and with one account there's no account tag in a chat (A90). Grouped pages (O5, A1, A2, Chat Info, New Message) use `Grouped.page` and
   `.card` (`GroupedSection`); a mark over an avatar on a card takes `LocalMarkRing` for its cut-out. Welcome's and O4's motion follow
   `Crossing.motion` (still with animations off or battery saver, paused below RESUMED). `Status.ok`/`warn`/`error` are iOS's hex values. Glyphs are a few
   Material Icons path strings in `ui/Icons.kt`, not a library. iOS draws SF Symbols, which Apple licenses for its

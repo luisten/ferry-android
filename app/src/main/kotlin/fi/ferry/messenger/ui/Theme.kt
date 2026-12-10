@@ -87,6 +87,17 @@ object Scenery {
     val foam = Color(0xFF9ED6E2)
 }
 
+/**
+ * The close-friends star (design v4, iOS `StoryColor`): the one colour in the app that is neither an account nor a status,
+ * so it's kept to that one small shape on a new story's ring, and beside the time in the viewer. Never a ring, text, a
+ * tint or a filled badge; a namespace, like the sea's, so it can't be picked up as one. 4.55:1 on white, 9.13 on black.
+ */
+object StoryColor {
+    val closeFriends: Color @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) Color(0xFF55BF7C) else Color(0xFF1E8747)
+    /** In the viewer the star sits on black whatever the theme. */
+    val closeFriendsOnBlack = Color(0xFF55BF7C)
+}
+
 /** The account's colour as a fill (the same in both modes, white text on it). */
 val AccountColor.fillColor: Color get() = Color(fill)
 

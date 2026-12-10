@@ -65,6 +65,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -147,6 +148,7 @@ import fi.ferry.messenger.model.Message
 import fi.ferry.messenger.model.MessageKind
 import fi.ferry.messenger.model.Room
 import fi.ferry.messenger.model.ShareCaption
+import fi.ferry.messenger.model.Story
 import fi.ferry.messenger.model.Timeline
 import fi.ferry.messenger.model.Timeline.GroupPosition
 import fi.ferry.messenger.model.UserProfile
@@ -199,6 +201,9 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
     }
     val me = AppModel.ME
     val identity = identityOf(room)
+    // The account's label (a mark with a name) tells accounts apart: with one account there's none (DESIGN §3.6 rule 6).
+    // The account's colour stays.
+    val label = if (AppModel.hasSeveralAccounts) identity else null
     val profiles = AppModel.profiles
     val messages = Timeline.reduce(room, me)
     val isGroup = room.bridge?.isDM == false
@@ -410,7 +415,7 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
             if (bar == Inbox.ThreadBar.SIGNED_OUT && login != null) {
                 RecoveryBar(identity?.name ?: login.displayName, identity) { relogin(login.id) }
             } else if (bar == Inbox.ThreadBar.REQUEST) {
-                RequestBar(AppModel.contactHandle(room)?.let { "@$it" } ?: room.name, identity,
+                RequestBar(AppModel.contactHandle(room)?.let { "@$it" } ?: room.name, identity, showsAccount = label != null,
                     accept = { AppModel.accept(room) }, delete = { confirmingDelete = true }, replyInstead = { replyingInstead = true })
             } else {
                 Composer(
@@ -442,7 +447,7 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
                 Box(Modifier.fillMaxWidth().height(170.dp).background(Brush.verticalGradient(listOf(identity.color.wash, Color.Transparent))))
             }
             Column(Modifier.padding(padding)) {
-                ThreadHeader(room, identity, back, openInfo = { info = true }) { MoreMenu(room) { info = true } }
+                ThreadHeader(room, label, back, openInfo = { info = true }) { MoreMenu(room) { info = true } }
                 AppModel.toast?.let { Notice(it, error = false) { AppModel.toast = null } }
                 AppModel.actionError?.let { Notice(it, error = true) { AppModel.actionError = null } }
                 CompositionLocalProvider(LocalMedia provides media, LocalViewConfiguration provides quickHold(LocalViewConfiguration.current)) { Box(Modifier.fillMaxSize()) {
@@ -454,7 +459,7 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
                                 seenLine = if (row.id == seen?.id) seenLine else null, times = times, actions = actions, showReactions = { reactionsOf = it },
                                 showPerson = { person = it })
                         }
-                        item("top") { Top(room, identity, messages.isEmpty()) }
+                        item("top") { Top(room, identity, tagged = label != null, messages.isEmpty()) }
                     }
                     FloatingDay(list, rows, times, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
                     androidx.compose.animation.AnimatedVisibility(showsJump, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp),
@@ -473,8 +478,8 @@ private fun ThreadContent(roomID: String, back: () -> Unit, relogin: (String) ->
         ModalBottomSheet({ reactionsOf = null }, containerColor = MaterialTheme.colorScheme.background) { ReactionList(message, people) }
     }
     if (info) ChatInfoScreen(room) { info = false }
-    person?.let { user -> PersonCard(people.name(user), profiles[user]?.handle, people.avatar(user)) { person = null } }
-    viewer?.let { MediaViewer(it, identity) { viewer = null } }
+    person?.let { user -> PersonCard(people.name(user), profiles[user]?.handle, people.avatar(user), Story.Target(room.id, user)) { person = null } }
+    viewer?.let { MediaViewer(it, label) { viewer = null } }
     if (confirmingDelete) DeleteRequestDialog(room, { confirmingDelete = false }) { AppModel.deleteRequest(room); back() }
 }
 
@@ -489,7 +494,10 @@ private fun quickHold(system: ViewConfiguration): ViewConfiguration = remember(s
     }
 }
 
-/** DESIGN T1's ⋯ menu, its v1 part: Chat Info, Open in Instagram (once the handle is known) and Archive or Unarchive. */
+/**
+ * DESIGN T1's ⋯ menu, its v1 part: View Story while one is up (design v4: the second way in, for anyone who'd rather not
+ * aim at the picture), Chat Info, Open in Instagram (once the handle is known) and Archive or Unarchive.
+ */
 @Composable
 private fun MoreMenu(room: Room, openInfo: () -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -499,6 +507,16 @@ private fun MoreMenu(room: Room, openInfo: () -> Unit) {
     Box {
         IconButton({ open = true }) { Icon(Icons.more, "More") }
         DropdownMenu(open, { open = false }) {
+            AppModel.story(room)?.let { (target, _) ->
+                DropdownMenuItem({
+                    Column {
+                        Text("View Story")
+                        AppModel.storyAccount(room)?.let {
+                            Text("as ${it.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }, { open = false; AppModel.storyTarget = target }, leadingIcon = { Icon(Icons.viewStory, null) })
+            }
             DropdownMenuItem({ Text("Chat Info") }, { open = false; openInfo() }, leadingIcon = { Icon(Icons.info, null) })
             AppModel.contactHandle(room)?.let { handle ->
                 DropdownMenuItem({ Text("Open in Instagram") }, { open = false; openProfile(context, handle) },
@@ -520,25 +538,39 @@ private class People(val room: Room, val profiles: Map<String, UserProfile>) {
     fun firstName(user: String) = if (user == AppModel.ME) "You" else name(user).split(' ').firstOrNull { it.isNotEmpty() } ?: name(user)
 }
 
-/** One glass-free capsule's worth: back, the contact, and under the name the account this chat belongs to. A tap: Chat Info. */
+/**
+ * One glass-free capsule's worth: back, the contact, and under the name the account this chat belongs to (`identity`;
+ * null with one account, and the name stands alone). A tap: Chat Info. While the person has a story up, their picture has
+ * its ring and is a second target, a 48 dp circle on the capsule's rounded start, that opens the story (design v4 B).
+ */
 @Composable
 private fun ThreadHeader(room: Room, identity: AccountIdentity?, back: () -> Unit, openInfo: () -> Unit, actions: @Composable () -> Unit) {
+    val story = AppModel.story(room)
     // As iOS: back and ⋯ in round buttons, the contact and the account's tag in a capsule between them.
     Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp)) {
         Box(Modifier.align(Alignment.CenterStart).size(44.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
             .clickable(onClickLabel = "Back", onClick = back), contentAlignment = Alignment.Center) { Icon(Icons.back, "Back") }
         Row(
             Modifier.align(Alignment.Center).padding(horizontal = 56.dp).heightIn(min = 48.dp).shadow(4.dp, CircleShape).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface).clickable(onClickLabel = "Show chat info", onClick = openInfo)
-                .padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)
-                .semantics(mergeDescendants = true) { heading() },
+                .background(MaterialTheme.colorScheme.surface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChatAvatar(room, 32.dp)
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(room.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (identity != null) AccountTag(identity, compact = true)
+            // 8 dp from the edge (6 without a ring), so the ring sits inside the capsule all round.
+            if (story != null) StoryButton(story.first, story.second, room.name, 32.dp, Modifier.size(48.dp)) { ChatAvatar(room, 32.dp) }
+            Row(
+                Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Show chat info", onClick = openInfo)
+                    .padding(start = if (story == null) 6.dp else 0.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)
+                    .semantics(mergeDescendants = true) { heading() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (story == null) {
+                    ChatAvatar(room, 32.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Column {
+                    Text(room.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (identity != null) AccountTag(identity, compact = true)
+                }
             }
         }
         Box(Modifier.align(Alignment.CenterEnd).size(44.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surface),
@@ -546,19 +578,27 @@ private fun ThreadHeader(room: Room, identity: AccountIdentity?, back: () -> Uni
     }
 }
 
-/** The top of the history: the start block (who it's with, the account) once it's all here, else a spinner that pages back. */
+/**
+ * The top of the history: the start block (who it's with, the account's tag when there are two or more: `tagged`) once
+ * it's all here, else a spinner that pages back. The same person, bigger: with a story up, the picture has its ring and
+ * opens it too.
+ */
 @Composable
-private fun Top(room: Room, identity: AccountIdentity?, isEmpty: Boolean) {
+private fun Top(room: Room, identity: AccountIdentity?, tagged: Boolean, isEmpty: Boolean) {
     if (room.reachedStart) {
         val block = Inbox.startBlock(room.bridge?.isDM == false, Inbox.memberCount(room), AppModel.contactHandle(room), identity?.name, isEmpty)
-        Column(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 20.dp).semantics(mergeDescendants = true) {},
+        val story = AppModel.story(room)
+        Column(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ChatAvatar(room, 64.dp)
+            if (story != null) StoryButton(story.first, story.second, room.name, 64.dp) { ChatAvatar(room, 64.dp) } else ChatAvatar(room, 64.dp)
             Spacer(Modifier.height(2.dp))
-            Text(room.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            block.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (identity != null) AccountTag(identity, Modifier.padding(top = 6.dp))
-            block.messagingFrom?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(room.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                block.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (identity != null && tagged) AccountTag(identity, Modifier.padding(top = 6.dp))
+                block.messagingFrom?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
         }
     } else {
         // Composed only while on screen: it pages back until the screen is full or the history ends.
@@ -624,9 +664,15 @@ private fun MessageRow(
             Row(verticalAlignment = Alignment.Bottom) {
                 row.groupSender?.let { sender ->
                     Box(Modifier.size(GROUP_AVATAR).offset(y = if (message.reactions.isEmpty()) 0.dp else -PILL_DROP)) {
-                        if (sender.showsAvatar) Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Show who they are") { showPerson(message.sender) }
-                            .semantics { contentDescription = people.name(message.sender) }) {
-                            Picture(people.avatar(message.sender), people.name(message.sender), GROUP_AVATAR)
+                        // The ring while their story is up (design v4): the face still opens their card, never the story,
+                        // as faces sit where people double-tap and hold messages. The ripple is round and unclipped, for the ring.
+                        if (sender.showsAvatar) {
+                            val ring = AppModel.storyRing(message.sender, people.room)
+                            Box(Modifier.clickable(interactionSource = null, indication = ripple(bounded = false, radius = GROUP_AVATAR / 2 + 4.dp),
+                                onClickLabel = "Show who they are") { showPerson(message.sender) }
+                                .semantics { contentDescription = listOfNotNull(people.name(message.sender), ring?.spoken).joinToString(", ") }) {
+                                StoryRing(ring, GROUP_AVATAR) { Picture(people.avatar(message.sender), people.name(message.sender), GROUP_AVATAR) }
+                            }
                         }
                     }
                     Spacer(Modifier.width(6.dp))
