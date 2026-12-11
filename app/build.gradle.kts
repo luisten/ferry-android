@@ -14,7 +14,7 @@ android {
         minSdk = 26 // build-engine.sh's API level
         targetSdk = 36
         versionCode = 21 // +1 for every release, never down: a phone refuses an "update" with a lower one (decision A25)
-        versionName = "1.10" // the iPhone app's version this one matches
+        versionName = "1.11" // the iPhone app's version this one matches
         ndk { abiFilters += "arm64-v8a" } // the only engine build-engine.sh makes (every phone of the last years)
     }
     buildFeatures { compose = true }
