@@ -168,14 +168,15 @@ fun LoginScreen(relogin: String?, close: () -> Unit, connected: () -> Unit) {
     }
 }
 
-/** The page's footer while nothing's captured: where the password goes, and what Instagram may ask. */
+/** The page's footer while nothing's captured: whose page this is, what Ferry keeps, and what Instagram may ask. */
 @Composable
 private fun Footer() {
     val style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.lock, null, Modifier.size(16.dp))
-            Text("Your password goes only to Instagram. Ferry Messenger keeps the session on this phone, encrypted.", style = style)
+            Text("This is Instagram's own login page. Ferry Messenger never sees or stores your username or password, only the " +
+                "session Instagram gives it, kept on this phone, encrypted.", style = style)
         }
         Text("Instagram may ask you to confirm it's you. Keep your Instagram app or email nearby.", style = style,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
