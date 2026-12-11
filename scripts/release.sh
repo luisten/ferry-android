@@ -59,7 +59,7 @@ last=$(git tag -l 'v*' | grep -v -- - | grep -vx "$tag" | sed 's/^v//' | sort -V
 [ "$(printf '%s\n%s\n' "$last" "$version" | sort -V | tail -1)" = "$version" ] && [ "$version" != "$last" ] ||
   fail "$version isn't above the last release, $last"
 grep -qE "^## \[$version\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md || fail "CHANGELOG.md has no '## [$version] - YYYY-MM-DD'"
-cert=$(grep -oE '`([0-9A-F]{2}:){31}[0-9A-F]{2}`' docs/INSTALL.md | tr -d '`' | tr -d : | tr 'A-F' 'a-f')
+cert=$(grep -oE '([0-9A-F]{2}:){31}[0-9A-F]{2}' docs/INSTALL.md | tr -d : | tr 'A-F' 'a-f')
 [ "$(printf '%s\n' "$cert" | wc -l)" -eq 1 ] && [ -n "$cert" ] || fail "docs/INSTALL.md doesn't give one certificate fingerprint"
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/release.XXXXXX")
