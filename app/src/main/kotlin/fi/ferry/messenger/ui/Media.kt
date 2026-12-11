@@ -825,7 +825,7 @@ private fun VideoView(viewer: Viewer.Video, identity: AccountIdentity?, dismiss:
 }
 
 /** iOS's `mediaGlass` without the glass: black at 65%. */
-private val mediaGlass = Color.Black.copy(alpha = 0.65f)
+internal val mediaGlass = Color.Black.copy(alpha = 0.65f)
 
 /** The player's controls and its context (iOS's `PlayerView.overlay`), white on the video. */
 @Composable

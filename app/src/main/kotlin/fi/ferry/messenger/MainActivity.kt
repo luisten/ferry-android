@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import fi.ferry.messenger.ui.NameAccountScreen
 import fi.ferry.messenger.ui.NewMessageScreen
 import fi.ferry.messenger.ui.NotificationsPrompt
 import fi.ferry.messenger.ui.ReloginDialog
+import fi.ferry.messenger.ui.StoryViewer
 import fi.ferry.messenger.ui.ThreadScreen
 import fi.ferry.messenger.ui.Welcome
 import java.io.File
@@ -52,8 +54,16 @@ class MainActivity : ComponentActivity() {
         // new messages in Harbor Coffee, `--ei group_older <n>` has the group page back from five messages (n pages
         // of 20 made-up ones after its own), `--ei group_extra <n>` adds n unread messages to the group (see `Demo`),
         // `--ez clipboard true` puts two photos on the clipboard to paste into a chat's field (iOS 1.7's paste), `--ez update
-        // true` asks GitHub for the latest release now, for the update banner (a real check and download, A79).
+        // true` asks GitHub for the latest release now, for the update banner (a real check and download, A79). Stories
+        // (iOS 1.10, `Demo`): `--es story ended|offline|failed|noreplies` opens the made-up ones that way, `--ez story_video
+        // true` makes their second item the debug clip, `--ei story_seconds <n>` keeps a photo up n seconds; `--ez one
+        // true` is the demo with Tamo only (no marks, no account labels).
         val demo = debuggable && intent.getBooleanExtra("demo", false)
+        if (demo) {
+            Demo.storyOutcome = intent.getStringExtra("story").orEmpty()
+            Demo.storyVideo = intent.getBooleanExtra("story_video", false)
+            Demo.storyPhotoMS = intent.getIntExtra("story_seconds", 0).takeIf { it > 0 }?.let { it * 1000L }
+        }
         AppModel.start(applicationContext, demo, requestRoom = intent.getStringExtra("request_room")?.takeIf { debuggable },
             demoSignedOut = demo && intent.getBooleanExtra("signed_out", false),
             // A live account shown signed out (nothing reaches Instagram) until it logs in again: A3's live check.
@@ -62,7 +72,8 @@ class MainActivity : ComponentActivity() {
             demoBusy = demo && intent.getBooleanExtra("busy", false),
             demoReaction = demo && intent.getBooleanExtra("reaction", false),
             demoGroupOlder = if (demo) intent.getIntExtra("group_older", 0) else 0,
-            demoGroupExtra = if (demo) intent.getIntExtra("group_extra", 0) else 0)
+            demoGroupExtra = if (demo) intent.getIntExtra("group_extra", 0) else 0,
+            demoOne = demo && intent.getBooleanExtra("one", false))
         AppModel.openRoom = intent.getStringExtra(OPEN_ROOM)
         if (demo && intent.getBooleanExtra("naming", false)) AppModel.naming = Demo.TAMO
         if (demo && intent.getBooleanExtra("connecting", false)) Demo.connecting(intent.getBooleanExtra("signed_out", false)).let {
@@ -88,17 +99,36 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The demo's videos (`Demo.videos`) as already downloaded: a 6 s clip of debug builds' own (`src/debug/assets`),
-     * so the player can be checked without Instagram.
+     * The demo's videos (`Demo.videos`, and the made-up story's) as already downloaded: a 6 s clip of debug builds' own
+     * (`src/debug/assets`), so the player can be checked without Instagram. The made-up story's three photos are drawn
+     * here (iOS's: a sky's gradient and a sun's glow, 720 × 1280) and filed the same way, so its viewer asks the network
+     * for nothing.
      */
     private fun demoVideos() = thread {
+        val skies = listOf(0xFF2B2D5C to 0xFFE9A26B, 0xFF9FD3F0 to 0xFF12395A, 0xFF243B2F to 0xFFC9D98A)
+        skies.forEachIndexed { i, (top, bottom) ->
+            val photo = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(photo)
+            canvas.drawPaint(android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(0f, 0f, 0f, 1280f, top.toInt(), bottom.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            })
+            val x = 720 * (0.35f + 0.15f * i)
+            val y = 1280 * (0.6f - 0.2f * i)
+            canvas.drawCircle(x, y, 260f, android.graphics.Paint().apply {
+                shader = android.graphics.RadialGradient(x, y, 260f, 0xD9FFFFFF.toInt(), 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP)
+            })
+            val file = File(cacheDir, "demo-story.jpg")
+            file.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            MediaFiles.adopt(file, Demo.storyPhotos[i], "image/jpeg")
+            file.delete()
+        }
         val clip = File(cacheDir, "demo-clip.mp4")
         try {
             assets.open("demo-clip.mp4").use { input -> clip.outputStream().use { input.copyTo(it) } }
         } catch (_: java.io.IOException) {
             return@thread
         }
-        Demo.videos.forEach { MediaFiles.adopt(clip, it, "video/mp4") }
+        (Demo.videos + Demo.STORY_VIDEO).forEach { MediaFiles.adopt(clip, it, "video/mp4") }
         clip.delete()
     }
 
@@ -204,6 +234,8 @@ private fun App() {
         relogin = { accountsOpen = false; reloginOf = it },
     )
     reloginOf?.let { id -> ReloginDialog(id, dismiss = { reloginOf = null }) { push(Screen.Login(relogin = id)) } }
+    // A story (design v4), over whatever opened it (the inbox, a chat, Chat Info, a person's card), which it closes back to.
+    AppModel.storyTarget?.let { target -> key(target) { StoryViewer(target) { AppModel.storyTarget = null } } }
     if (AppModel.accounts.isNotEmpty() && naming == null) NotificationsPrompt()
     // An update Android wants confirmed: its own dialog, from the activity on screen.
     val context = LocalContext.current

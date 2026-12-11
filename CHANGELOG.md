@@ -5,6 +5,30 @@ What changes for people who use the app, in plain words. The format is
 
 ## [Unreleased]
 
+## [1.11] - 2026-12-11
+
+The iPhone app's 1.10 and 1.11 (Android had no 1.10).
+
+### Added
+
+- Stories of the people you chat with. A ring around someone's picture means they have a story: solid for a new
+  one, thin and grey once you've seen it, with a small green star when it's for close friends. Tap the ringed picture
+  (in the inbox, at the top of a chat, in Chat Info, or "View Story" on a group member's card or in a chat's ⋮ menu) to
+  watch it, reply or like it. As on Instagram, the person can see that you viewed their story; the app says so the
+  first time. Rings update when the inbox loads or a chat is opened.
+
+### Changed
+
+- Your own pictures no longer have a ring in the account's colour. With two or more accounts, the small badge says
+  which account a picture is: your accounts at the top of the inbox and the signed-out banner now have it too. With
+  one account there is no badge and no account label under a chat's name.
+- The login screen now says it's Instagram's own login page, and that Ferry Messenger never sees or stores your
+  username or password, only the session Instagram gives it, kept on your phone.
+
+### Fixed
+
+- "Load video" on a story someone shared in a chat.
+
 ## [1.9] - 2026-12-02
 
 The iPhone app's 1.9.

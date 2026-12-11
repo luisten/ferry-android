@@ -389,7 +389,7 @@ fun AccountsSheet(dismiss: () -> Unit, addAccount: () -> Unit, open: (String) ->
                         .semantics(mergeDescendants = true) {},
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AccountAvatar(identity, login.profile?.avatar, name, 44.dp, mark = true)
+                    AccountAvatar(identity, login.profile?.avatar, name, 44.dp, mark = AppModel.hasSeveralAccounts)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -568,7 +568,9 @@ fun ConnectionBanner(banner: Inbox.Banner, openAccounts: () -> Unit, relogin: (S
     // iOS: the account's avatar (32), title and body on the full width, the buttons a row under them (small, filled and outlined).
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (account != null) AccountAvatar(AppModel.identities[account.id], account.profile?.avatar, account.displayName, 32.dp)
+        // With two or more accounts the mark says which one it is: the ring that did is a story's now (design v4).
+        if (account != null) AccountAvatar(AppModel.identities[account.id], account.profile?.avatar, account.displayName, 32.dp,
+            mark = AppModel.hasSeveralAccounts)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.warning, null, Modifier.size(16.dp), tint = Status.warn)

@@ -514,6 +514,14 @@ class InboxTests {
         }
     }
 
+    /** One badge per picture, and it's the account's mark only when there's another account to tell it from. */
+    @Test fun marksShowFromTwoAccounts() {
+        assertFalse(Inbox.AccountStack(listOf(account("Alex"))).showsMarks)
+        assertFalse(Inbox.AccountStack(listOf(account("Alex", Health.NeedsLogin))).showsMarks)
+        assertTrue(Inbox.AccountStack(listOf(account("Alex"), account("Alex Studio"))).showsMarks)
+        assertTrue(Inbox.AccountStack(listOf("Alex", "Alex Studio", "Band", "Market").map { account(it) }).showsMarks)
+    }
+
     @Test fun noAccountsShowNothing() {
         val stack = Inbox.AccountStack(emptyList())
         assertTrue(stack.shown.isEmpty())
