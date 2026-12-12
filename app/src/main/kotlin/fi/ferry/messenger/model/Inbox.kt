@@ -245,6 +245,23 @@ object Inbox {
         else -> "@$handle · Primary"
     }
 
+    /** The inbox title while the app catches up after a launch or a return (design v5 D, iOS 1.12). */
+    enum class SyncTitle { UPDATING, SLOW, DONE, SETTLED }
+
+    /**
+     * "Updating…" from `started`, held at least 0.6 s so a quick catch-up doesn't flicker; "Still updating…" from 8 s;
+     * once `done`, the title with a tick for 2 s; then the plain title. The second is when it changes by itself (ms).
+     */
+    fun syncTitle(started: Long?, done: Long?, now: Long): Pair<SyncTitle, Long?> {
+        if (started == null) return SyncTitle.SETTLED to null
+        val slowAt = started + 8_000
+        if (done == null) return if (now < slowAt) SyncTitle.UPDATING to slowAt else SyncTitle.SLOW to null
+        val tickAt = maxOf(done, started + 600)
+        val settleAt = tickAt + 2_000
+        if (now < tickAt) return if (now < slowAt) SyncTitle.UPDATING to minOf(slowAt, tickAt) else SyncTitle.SLOW to tickAt
+        return if (now < settleAt) SyncTitle.DONE to settleAt else SyncTitle.SETTLED to null
+    }
+
     /** Our DM with `userID` on `account`, so a search result opens it without asking Instagram. Requests count too. */
     fun existingDM(userID: String, account: String, rooms: Iterable<Room>): Room? = rooms.firstOrNull { room ->
         val bridge = room.bridge

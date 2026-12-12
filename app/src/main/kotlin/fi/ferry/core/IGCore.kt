@@ -49,6 +49,11 @@ object IGCore {
      */
     @JvmStatic external fun pause()
     @JvmStatic external fun unpause()
+    /**
+     * On screen again (`MainActivity.onStart`): each connected account's story rings are read again, at most once a
+     * minute, then `InboxRead` (iOS's IGUnpause makes the same read).
+     */
+    @JvmStatic external fun back()
 
     @JvmStatic external fun counts(): ByteArray?
     @JvmStatic external fun session(account: ByteArray): ByteArray?
