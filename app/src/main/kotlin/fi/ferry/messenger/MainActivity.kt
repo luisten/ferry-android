@@ -57,12 +57,14 @@ class MainActivity : ComponentActivity() {
         // true` asks GitHub for the latest release now, for the update banner (a real check and download, A79). Stories
         // (iOS 1.10, `Demo`): `--es story ended|offline|failed|noreplies` opens the made-up ones that way, `--ez story_video
         // true` makes their second item the debug clip, `--ei story_seconds <n>` keeps a photo up n seconds; `--ez one
-        // true` is the demo with Tamo only (no marks, no account labels).
+        // true` is the demo with Tamo only (no marks, no account labels); `--ei sync <n>` shows "Updating…" for n seconds on
+        // each open (design v5 D).
         val demo = debuggable && intent.getBooleanExtra("demo", false)
         if (demo) {
             Demo.storyOutcome = intent.getStringExtra("story").orEmpty()
             Demo.storyVideo = intent.getBooleanExtra("story_video", false)
             Demo.storyPhotoMS = intent.getIntExtra("story_seconds", 0).takeIf { it > 0 }?.let { it * 1000L }
+            Demo.syncMS = intent.getIntExtra("sync", 0).takeIf { it > 0 }?.let { it * 1000L }
         }
         AppModel.start(applicationContext, demo, requestRoom = intent.getStringExtra("request_room")?.takeIf { debuggable },
             demoSignedOut = demo && intent.getBooleanExtra("signed_out", false),
@@ -150,6 +152,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppModel.foreground = true
+        AppModel.back() // "Updating…", and the story rings read again (at most once a minute)
         Updates.check(applicationContext) // at most once a day, and only from here: never in the background (A79)
     }
 

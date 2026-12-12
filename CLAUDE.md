@@ -7,9 +7,9 @@ stage 3 of that repo's [docs/PLAN-android.md](https://github.com/luisten/ferry-m
 (A0–A9, done). That repo's CLAUDE.md is the reference for Instagram's behaviour, the chat model and the design
 (`docs/design/DESIGN.md`); this file holds what's Android's own.
 
-**Status:** 1.11 (`versionCode` 21, A92), at the iPhone app's 1.11: everything it has up to 1.7.1, drafts (A86), stories of
-the people you chat with (A88–A90, checked on the demo only) and 1.11's login wording (its iOS 18 support is the
-iPhone's own), plus in-app updates (A79–A84) and notifications while Ferry is closed (E8: a foreground service). There
+**Status:** 1.12 (`versionCode` 22, A93), at the iPhone app's 1.12: everything it has up to 1.7.1, drafts (A86), stories of
+the people you chat with (A88–A90, checked on the demo only), 1.11's login wording (its iOS 18 support is the
+iPhone's own) and 1.12's "Updating…" title, rings read again on return and "seen" as an item shows (A93), plus in-app updates (A79–A84) and notifications while Ferry is closed (E8: a foreground service). There
 was no Android 1.10. Releases are Claude's from MacBot once the user has merged them (A91). Every decision since A12, and the known
 limitations, are in [docs/DECISIONS.md](docs/DECISIONS.md) (its D1–D11 are this repo's, not the iOS repo's D series).
 Checked on the demo and the headless emulator, and live on the signed release build between the dummies (2026-11-17).
@@ -64,7 +64,8 @@ and a debug one have different signatures: uninstall one to install the other (t
 minification or resource shrinking: the JNI bridge names `fi.ferry.core.IGCore`. The version is `versionCode` +1 per
 release, never down (A25).
 
-Every launch with a stored account is an Instagram action (IGResume: index, mailbox, folder pages, socket). Read
+Every launch with a stored account is an Instagram action (IGResume: index, mailbox, folder pages, socket), and so is
+every return to the app a minute or more after the last inbox read (one mailbox read per account, for the rings, A93). Read
 the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunching.
 
 ## The engine
@@ -85,7 +86,9 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
 - **Changing the bridge or the engine:** a branch in a git worktree of the iOS repo (never its main checkout), and a
   gitignored `go.work` here that uses it (`go work init . <path to that worktree>/core`). `build-engine.sh` then
   builds the worktree's engine. Once the user merges it there, pin that commit and delete `go.work`.
-- `IGCore.pause()`/`unpause()` (`IGPause`/`IGUnpause`) are declared and never called: E8 keeps the sockets open. `IGStop`
+- `IGCore.pause()`/`unpause()` (`IGPause`/`IGUnpause`) are declared and never called: E8 keeps the sockets open.
+  `IGCore.back()` (`IGBack`, Android's own, A93) is what's left of `IGUnpause` for it: `MainActivity.onStart` has each
+  connected account's story rings read again (at most once a minute, a read each), then `InboxRead`. `IGStop`
   marks an account removed (Remove Account and a refused re-login are its two callers, as intended).
 - The library is ~17.9 MB (17,898,264 bytes at a47e971), stored uncompressed and 16 KB-aligned in the APK (Android 15+ phones need the alignment;
   NDK r30 does it). arm64-v8a only (`abiFilters`).
@@ -117,14 +120,15 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   the group), `signed_out`, `naming`, `connecting` (O4 for Tamo, then O5; with `signed_out`, O4 failed for Kivo), `one` (Tamo only: no marks, no account
   labels), and for the made-up stories (Noor new, Jonas for close friends, Elena seen; Maya new and Theo seen in the
   group; three drawn photos, nothing sent) `--es story ended|offline|failed|noreplies`, `story_video` (the second item is
-  the debug clip) and `--ei story_seconds n` (a photo stays n seconds). Always there: Ada Lind (days, links, emoji, a tombstone, a failed message),
+  the debug clip) and `--ei story_seconds n` (a photo stays n seconds); `--ei sync n` ("Updating…" for n seconds on each
+  open, then the tick, A93). Always there: Ada Lind (days, links, emoji, a tombstone, a failed message),
   Ravi Shah (a reaction log entry), Elena's photo without a URL, Mira Holt's two videos (ours, and a loaded reel with a
   long caption) that open the player on a 6 s clip of debug builds' own (`src/debug/assets`, cached at each demo launch, A76). The demo's `markRead` does nothing and its sends fail
   after 0.6 s (through the send line, so the order shows).
 - **Live checks use the two dummies only** (stand-ins `tamoveska` personal, `kivostudio` professional; real names only
   in the iOS repo's gitignored `docs/local/test-accounts.md`). Every login, launch, send and "Seen" is an Instagram
-  action: count them (C6) and report them. Stories: the rings cost nothing; opening one is a read; each item on screen
-  for about a second is a "seen" the other person sees, and so are a like and a reply. A check needs a story that's up:
+  action: count them (C6) and report them. Stories: the rings cost nothing; opening one is a read; each item that shows
+  (loaded) is a "seen" the other person sees, and so are a like and a reply. A check needs a story that's up:
   ask the user for one first. The `igcore_demo` AVD holds no stored session, so installing and the demo connect nothing.
 - **The repo is public** (`luisten/ferry-android`, since 2026-11-18, with a fresh history): no cookies, tokens, real
   account names or home-directory paths in tracked files. Commit freely; **push only when the user asks**, after the scans in

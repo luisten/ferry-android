@@ -573,6 +573,21 @@ class InboxTests {
         assertEquals("", Inbox.scopeSubtitle(null, isProfessional = true, accounts = 2))
     }
 
+    // Catching up (design v5 D)
+
+    @Test fun theSyncTitleSaysUpdatingThenTicksThenSettles() {
+        val t0 = 1_000_000_000L
+        assertEquals(Inbox.SyncTitle.SETTLED to null, Inbox.syncTitle(null, null, t0))
+        assertEquals(Inbox.SyncTitle.UPDATING to t0 + 8_000, Inbox.syncTitle(t0, null, t0 + 1_000))
+        assertEquals(Inbox.SyncTitle.SLOW to null, Inbox.syncTitle(t0, null, t0 + 8_000))
+        // A quick one still shows "Updating…" for 0.6 s, then the tick for 2 s.
+        assertEquals(Inbox.SyncTitle.UPDATING to t0 + 600, Inbox.syncTitle(t0, t0 + 200, t0 + 300))
+        assertEquals(Inbox.SyncTitle.DONE to t0 + 2_600, Inbox.syncTitle(t0, t0 + 200, t0 + 600))
+        assertEquals(Inbox.SyncTitle.SETTLED to null, Inbox.syncTitle(t0, t0 + 200, t0 + 2_600))
+        // A slow one ticks the moment it's done.
+        assertEquals(Inbox.SyncTitle.DONE to t0 + 13_000, Inbox.syncTitle(t0, t0 + 11_000, t0 + 11_000))
+    }
+
     companion object {
         private const val NOW = 1_791_900_000_000L
         private const val HOUR = 3_600_000L

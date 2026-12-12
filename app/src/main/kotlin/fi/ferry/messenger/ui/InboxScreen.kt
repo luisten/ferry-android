@@ -66,10 +66,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -148,9 +151,13 @@ fun InboxScreen(
                 Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(identity.color.wash, Color.Transparent))))
             }
             Column(Modifier.padding(padding)) {
+                // Offline waits for the first sync's own "can't reach" (none yet): a banner over an empty list says less.
+                val banner = Inbox.banner(AppModel.syncFailures, AppModel.accounts)
+                    ?.takeIf { it != AppModel.hiddenBanner && (it != Inbox.Banner.Offline || AppModel.initialSyncDone) }
                 if (query == null) {
                     TopBar(
                         title = identity?.name ?: "Chats",
+                        sync = AppModel.syncTitle.takeIf { it != Inbox.SyncTitle.SETTLED && banner == null }, // the banner says it when something's wrong
                         subtitle = login?.let { Inbox.scopeSubtitle(it.profile?.username, it.isProfessional, AppModel.accounts.size) },
                         openAccounts = openAccounts,
                         menu = Inbox.foldersMenu(rooms, scope, AppModel.accounts, logins, AppModel.requestsSeen),
@@ -160,9 +167,7 @@ fun InboxScreen(
                     SearchBar(query!!, if (identity != null) "Search ${identity.name}" else "Search", { query = it }, { query = null })
                 }
                 if (multiAccount) ScopeBar(scope)
-                // Offline waits for the first sync's own "can't reach" (none yet): a banner over an empty list says less.
-                Inbox.banner(AppModel.syncFailures, AppModel.accounts)?.takeIf { it != AppModel.hiddenBanner && (it != Inbox.Banner.Offline || AppModel.initialSyncDone) }
-                    ?.let { ConnectionBanner(it, openAccounts, relogin) }
+                banner?.let { ConnectionBanner(it, openAccounts, relogin) }
                 Updates.banner?.let { UpdateBanner(it) }
                 AppModel.toast?.let { Notice(it, error = false) { AppModel.toast = null } }
                 AppModel.actionError?.let { Notice(it, error = true) { AppModel.actionError = null } }
@@ -316,6 +321,7 @@ fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, 
 @Composable
 private fun TopBar(
     title: String,
+    sync: Inbox.SyncTitle?,
     subtitle: String?,
     openAccounts: () -> Unit,
     menu: Inbox.FoldersMenu,
@@ -324,12 +330,44 @@ private fun TopBar(
     Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp)) {
         Box(Modifier.align(Alignment.CenterStart)) { AccountStackButton(openAccounts) }
         Column(Modifier.align(Alignment.Center).padding(horizontal = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sync != null) SyncTitle(sync, title)
+            else Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrEmpty()) {
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
         Row(Modifier.align(Alignment.CenterEnd)) { FoldersMenu(menu, openFolder) }
+    }
+}
+
+/**
+ * The title while the app catches up (design v5 D, iOS 1.12): "Updating…" with a spinner, then the title with the tick
+ * that means Connected in Accounts. TalkBack hears the change only after the process's first open or a slow one.
+ */
+@Composable
+private fun SyncTitle(state: Inbox.SyncTitle, title: String) {
+    val label = when (state) {
+        Inbox.SyncTitle.DONE -> "$title, up to date"
+        Inbox.SyncTitle.SLOW -> "Still updating"
+        else -> "Updating"
+    }
+    val announces = AppModel.announcesSync
+    Row(
+        Modifier.clearAndSetSemantics {
+            heading()
+            contentDescription = label
+            if (announces) liveRegion = LiveRegionMode.Polite
+        },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val style = MaterialTheme.typography.titleMedium
+        if (state == Inbox.SyncTitle.DONE) {
+            Text(title, style = style, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.check, null, Modifier.size(16.dp), tint = Status.ok)
+        } else {
+            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (state == Inbox.SyncTitle.SLOW) "Still updating…" else "Updating…", style = style, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 

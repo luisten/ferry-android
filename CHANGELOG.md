@@ -5,6 +5,27 @@ What changes for people who use the app, in plain words. The format is
 
 ## [Unreleased]
 
+## [1.12] - 2026-12-12
+
+The iPhone app's 1.12.
+
+### Added
+
+- When you open Ferry Messenger or come back to it, the title says "Updating…" while it catches up with Instagram,
+  then shows a green tick once your messages, accounts and story rings are up to date.
+
+### Changed
+
+- A story now counts as seen as soon as it shows, as in Instagram's app (it took about a second on screen), so a
+  quick tap past the newest one no longer leaves its ring new.
+
+### Fixed
+
+- Opening a chat where someone reacted to your message now marks the reaction as seen on Instagram too. Before, Ferry
+  Messenger showed the chat as read while Instagram's app still had the reaction unread.
+- A story posted while Ferry Messenger was in the background now shows its ring when you come back to the app, not
+  only once you open that chat or the app restarts.
+
 ## [1.11] - 2026-12-11
 
 The iPhone app's 1.10 and 1.11 (Android had no 1.10).

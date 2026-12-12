@@ -94,12 +94,10 @@ object Story {
 
     /** A photo stays this long (ms); a video plays once, for its length. */
     const val PHOTO_MS = 5_000L
-    /** An item counts as seen once it has been on screen, loaded, for this long (ms). */
-    const val SEEN_AFTER_MS = 1_000L
 
     /**
      * How full item `index`'s bar is while `current` shows at `progress` (0…1): bars before it fill only for what counted
-     * as seen (now, or by Instagram's account of it), so a quick skip stays dim.
+     * as seen (now, or by Instagram's account of it), so one skipped before it loaded stays dim.
      */
     fun barFill(index: Int, current: Int, progress: Float, counted: Boolean): Float =
         if (index == current) progress.coerceIn(0f, 1f) else if (index < current && counted) 1f else 0f

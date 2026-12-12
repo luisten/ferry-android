@@ -32,6 +32,7 @@ import fi.ferry.messenger.model.long
 import fi.ferry.messenger.model.string
 import fi.ferry.messenger.ui.ComposerDraft
 import fi.ferry.messenger.ui.Pictures
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -77,6 +78,13 @@ object AppModel {
     var naming by mutableStateOf<String?>(null)
     /** A new account just logged in: O4 shows it connecting, before O5 names it. */
     var justConnected by mutableStateOf<String?>(null)
+    /**
+     * The inbox title while the app catches up (design v5 D): from a launch or a return until every running account is
+     * connected and its inbox read has answered since then (`Inbox.syncTitle`).
+     */
+    var syncTitle by mutableStateOf(Inbox.SyncTitle.SETTLED); private set
+    /** TalkBack hears the tick ("up to date") only after the process's first open or "Still updating…". */
+    var announcesSync by mutableStateOf(false); private set
     /** Failed reconnects while no account is connected: two make the "Can't reach Instagram" banner. */
     var syncFailures by mutableStateOf(0); private set
     /** The banner "Later" put away; it comes back at the next launch, or when it changes. */
@@ -129,6 +137,8 @@ object AppModel {
     private data class Failure(val error: String? = null, val code: String? = null, val reason: String? = null)
 
     private val main = Handler(Looper.getMainLooper())
+    /** The story "seen"s, in order (`storySeen`). */
+    private val storySeens = Executors.newSingleThreadExecutor()
     private lateinit var sessions: Sessions
     private lateinit var prefs: SharedPreferences
     private val statuses = mutableMapOf<String, Status>()
@@ -164,6 +174,15 @@ object AppModel {
     private var forcedSignedOut: String? = null
     /** Accounts logged in by mistake while fixing another (A3): stopped, and their updates dropped. */
     private val strangers = mutableSetOf<String>()
+    /**
+     * The catching up `syncTitle` shows: when it started and finished, and each account's last inbox read (its login, or
+     * a return's `InboxRead`).
+     */
+    private var syncStarted: Long? = null
+    private var syncDone: Long? = null
+    private val inboxAt = mutableMapOf<String, Long>()
+    private var opened = false
+    private val syncTick = Runnable { updateSync() }
 
     /** Once per process: every stored account connects, an Instagram action each (index, mailbox, folders, socket). */
     fun start(
@@ -296,6 +315,42 @@ object AppModel {
     fun setIdentity(id: String, identity: AccountIdentity) {
         identities = identities + (id to identity.copy(name = identity.name.trim()))
         write(IDENTITIES, identities)
+    }
+
+    /**
+     * On screen again (`MainActivity.onStart`; iOS's return from the background): the title says "Updating…" until every
+     * running account has caught up, and the engine reads each connected account's inbox first page again for its story
+     * rings, at most once a minute (`IGBack`: Android's sockets stay open, so there's no `IGUnpause`).
+     */
+    fun back() {
+        if (!started) return
+        val cold = !opened
+        opened = true
+        val demoMS = Demo.syncMS
+        if (statuses.isEmpty() || demo && demoMS == null) return // made-up accounts never connect: only `--ei sync` shows it
+        val begun = now()
+        syncStarted = begun
+        syncDone = null
+        announcesSync = cold
+        if (demoMS != null && demo) main.postDelayed({ if (syncStarted == begun) syncDone = now(); updateSync() }, demoMS)
+        else thread { IGCore.back() }
+        updateSync()
+    }
+
+    /**
+     * The title as it stands, and a wake-up for its next change by itself (the 0.6 s, the tick's 2 s, the 8 s). An account
+     * that failed isn't waited for: the banner says why.
+     */
+    private fun updateSync() {
+        val started = syncStarted ?: return
+        val caughtUp = !demo && running.all { statuses[it]?.state == "CONNECTED" && (inboxAt[it] ?: 0) >= started }
+        if (syncDone == null && caughtUp) syncDone = now()
+        val (title, next) = Inbox.syncTitle(started, syncDone, now())
+        if (title == Inbox.SyncTitle.SLOW) announcesSync = true
+        syncTitle = title
+        if (title == Inbox.SyncTitle.SETTLED) syncStarted = null
+        main.removeCallbacks(syncTick)
+        next?.let { main.postDelayed(syncTick, maxOf(it - now(), 0)) }
     }
 
     /**
@@ -622,8 +677,8 @@ object AppModel {
     }
 
     /**
-     * An item has been on screen for about a second: they'll see this chat's account in its viewers. The engine sends it
-     * once per item, and only past Instagram's seen time; after the newest one the ring turns grey.
+     * An item has shown: they'll see this chat's account in its viewers. The engine sends it once per item, and only past
+     * Instagram's seen time; after the newest one the ring turns grey.
      */
     fun storySeen(item: Story.Item, target: Story.Target, last: Boolean) {
         val room = rooms[target.room] ?: return
@@ -633,7 +688,9 @@ object AppModel {
             if (last && state != null) stories = stories + (account to stories.getValue(account) + (target.user to state.copy(seen = true)))
             return
         }
-        thread { IGCore.storySeen(room.id.encodeToByteArray(), target.user.encodeToByteArray(), item.id.encodeToByteArray()) }
+        // One at a time, in the order they showed: Instagram keeps one seen time per story, and an older item's "seen"
+        // landing last might pull it back (items show as fast as they're tapped).
+        storySeens.execute { IGCore.storySeen(room.id.encodeToByteArray(), target.user.encodeToByteArray(), item.id.encodeToByteArray()) }
     }
 
     /** Our like on an item, or taking it back: not a message. `done(false)` when Instagram didn't take it. */
@@ -863,7 +920,9 @@ object AppModel {
         thread { storeSession(id) }
         val seq = login.seq ?: 0
         if (seq <= appliedSeq) loaded += id else waiting[id] = seq
+        inboxAt[id] = now()
         updateInitialSync()
+        updateSync()
         if (isNew) {
             justConnected = id
             naming = id
@@ -882,6 +941,7 @@ object AppModel {
         if (code == "TRANSIENT_DISCONNECT" && statuses.values.none { it.state == "CONNECTED" }) syncFailures++
         loaded += id
         updateInitialSync()
+        updateSync()
     }
 
     /** The session, as IGSession has it now, into the encrypted store and nowhere else. Off the main thread. */
@@ -936,6 +996,7 @@ object AppModel {
                 waiting.entries.removeAll { (id, seq) -> (seq <= appliedSeq).also { if (it) loaded += id } }
                 seqWaiters.toList().filter { it.first <= appliedSeq }.forEach { seqWaiters.remove(it); it.second() }
                 updateInitialSync()
+                updateSync()
                 roomsState.value = roomsState.value // the screens read the rooms again
             }
         }
@@ -956,6 +1017,7 @@ object AppModel {
             "Login" -> update.viewer?.let { // a stored account's retry got through
                 running += id
                 viewers[id] = it
+                inboxAt[id] = now()
                 setStatus(id, "CONNECTING")
                 thread { storeSession(id) }
             }
@@ -963,6 +1025,7 @@ object AppModel {
                 running -= id
                 failed(id, update.code ?: "UNKNOWN_ERROR", update.error)
             }
+            "InboxRead" -> inboxAt[id] = now() // a return's inbox read answered, or wasn't due
             "Room" -> apply(update)
             "RoomRemoved" -> update.room?.let { roomsState.value.remove(it) }
             "Stories" -> update.stories?.let { changed ->

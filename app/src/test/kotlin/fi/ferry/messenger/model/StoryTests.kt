@@ -100,10 +100,10 @@ class StoryTests {
         assertEquals(1_796_203_263_000L, photo.ts)
     }
 
-    /** Bars fill only for what counted: a quick skip stays dim although a later item shows. */
+    /** Bars fill only for what counted: one skipped before it loaded stays dim although a later item shows. */
     @Test fun barsFillOnlyForWhatCounted() {
         assertEquals(1f, Story.barFill(0, 2, 0.4f, counted = true))
-        assertEquals(0f, Story.barFill(1, 2, 0.4f, counted = false)) // skipped in under a second
+        assertEquals(0f, Story.barFill(1, 2, 0.4f, counted = false)) // skipped before it loaded
         assertEquals(0.4f, Story.barFill(2, 2, 0.4f, counted = false))
         assertEquals(1f, Story.barFill(2, 2, 1.7f, counted = true))
         assertEquals(0f, Story.barFill(3, 2, 0.4f, counted = true)) // seen before, but after this one
