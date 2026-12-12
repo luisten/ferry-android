@@ -65,6 +65,11 @@ object Demo {
     var storyVideo = false
     /** `--ei story_seconds`: how long a photo stays (ms), so a check by hand doesn't race five seconds. */
     var storyPhotoMS: Long? = null
+    /**
+     * `--ei sync`: the inbox title says "Updating…" for this long (ms) on each open, then ticks (design v5 D); without it
+     * nothing shows, as the made-up accounts never connect.
+     */
+    var syncMS: Long? = null
 
     /** `--ez connecting true`: O4 for Tamo (connected, its chats synced), or with `signed_out` for Kivo (failed). */
     fun connecting(signedOut: Boolean) = if (signedOut) KIVO else TAMO

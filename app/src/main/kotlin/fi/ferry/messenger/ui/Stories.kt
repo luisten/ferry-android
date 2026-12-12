@@ -229,8 +229,8 @@ private data class SentReply(val id: Int, val text: String, val item: Story.Item
  * no tray.
  *
  * What Instagram is asked: one read when it opens (after the notice, the first time ever), nothing by itself after a
- * failure, "seen" for an item once it has been on screen for about a second, and what the heart and the field send. All
- * of it goes through the engine's rules (`AppModel.loadStory` and its neighbours).
+ * failure, "seen" for an item as soon as it shows, as in Instagram's app, and what the heart and the field send. All of
+ * it goes through the engine's rules (`AppModel.loadStory` and its neighbours).
  */
 @Composable
 fun StoryViewer(target: Story.Target, close: () -> Unit) {
@@ -269,8 +269,8 @@ private fun StoryContent(target: Story.Target, close: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var load by remember { mutableStateOf<Story.Load?>(null) }
     var index by remember { mutableIntStateOf(0) }
-    // Items that count as seen: Instagram's when the story was read, then each one shown for a second, liked or replied
-    // to. Their bars fill; a quick skip's stays dim.
+    // Items that count as seen: Instagram's when the story was read, then each one shown, liked or replied to. Their
+    // bars fill; one skipped before it loaded stays dim.
     var counted by remember { mutableStateOf(setOf<String>()) }
     var liked by remember { mutableStateOf(mapOf<String, Boolean>()) }
     val media = remember { mutableStateMapOf<String, StoryMedia>() }
@@ -411,12 +411,11 @@ private fun StoryContent(target: Story.Target, close: () -> Unit) {
         if (index + 1 < items.size && power?.isPowerSaveMode != true) fetch(items[index + 1])
     }
 
-    // Seen: the item has been on screen, loaded, for about a second (paused still counts). A quicker skip isn't.
+    // Seen as soon as the item shows, loaded (Instagram's app counts a view at once: a second's wait left a quick skip
+    // past the newest item new on both sides, iOS 1.12). Fetched ahead, behind the notice or a failure isn't shown.
     LaunchedEffect(item?.id, isReady, resumed, noticed) {
         val shown = item
-        if (!noticed || !isReady || !resumed || shown == null) return@LaunchedEffect
-        delay(Story.SEEN_AFTER_MS)
-        count(shown)
+        if (noticed && isReady && resumed && shown != null) count(shown)
     }
 
     // A photo's five seconds, then the next item. With animations off or TalkBack a photo waits for a tap; on battery
