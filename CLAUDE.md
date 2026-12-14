@@ -8,11 +8,12 @@ stage 3 of that repo's [docs/PLAN-android.md](https://github.com/luisten/ferry-m
 (`docs/design/DESIGN.md`); this file holds what's Android's own.
 
 **Status:** 1.12 (`versionCode` 22, A93), at the iPhone app's 1.12: everything it has up to 1.7.1, drafts (A86), stories of
-the people you chat with (A88–A90, checked on the demo only), 1.11's login wording (its iOS 18 support is the
+the people you chat with (A88–A90; live, a ring, the notice and a "seen" on 1.12, A93), 1.11's login wording (its iOS 18 support is the
 iPhone's own) and 1.12's "Updating…" title, rings read again on return and "seen" as an item shows (A93), plus in-app updates (A79–A84) and notifications while Ferry is closed (E8: a foreground service). There
 was no Android 1.10. Releases are Claude's from MacBot once the user has merged them (A91). Every decision since A12, and the known
 limitations, are in [docs/DECISIONS.md](docs/DECISIONS.md) (its D1–D11 are this repo's, not the iOS repo's D series).
-Checked on the demo and the headless emulator, and live on the signed release build between the dummies (2026-11-17).
+Checked on the demo and the headless emulator, and live on the signed release build between the dummies (2026-11-17;
+1.12's return, rings and "seen" on 2026-12-12, A93).
 Still open: days on a real phone for battery and phone makers' battery savers, and whether Instagram minds the
 always-on connection (A8); the release's install on a real phone (A9); TalkBack and haptics on a phone. The engine is
 pinned at 581ca6e, iOS 1.12 with `IGBack` (The engine).
