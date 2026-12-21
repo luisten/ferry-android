@@ -16,7 +16,7 @@ Checked on the demo and the headless emulator, and live on the signed release bu
 1.12's return, rings and "seen" on 2026-12-12, A93).
 Still open: days on a real phone for battery and phone makers' battery savers, and whether Instagram minds the
 always-on connection (A8); the release's install on a real phone (A9); TalkBack and haptics on a phone. The engine is
-pinned at ae7e89a, iOS 1.12 with `IGBack` and the story tray on return, for 1.12.1 (The engine).
+pinned at c5668a2, iOS 1.12 with `IGBack`, the story tray on return and klauspost/compress 1.20.2, for 1.12.1 (The engine).
 
 Where things are: `model/` is the iOS app's `Room`, `Timeline` and `Inbox` in Kotlin, tested on the engine's golden
 files and the Matrix-style fixtures; `AppModel` connects the stored accounts (`Sessions`) and applies the engine's
@@ -71,8 +71,8 @@ for the rings, A93, A94). Read the counts with HOME (`adb shell input keyevent K
 
 ## The engine
 
-- **Pinned in `go.mod`** as `github.com/luisten/ferry-messenger/core` at a commit (pseudo-version; now `ae7e89a`, on the
-  iOS repo's `rc`: its 1.12, `IGBack` and the story tray, A94), its `cmd/igcore` named by a `tool` line so `go mod tidy` keeps it. Bump:
+- **Pinned in `go.mod`** as `github.com/luisten/ferry-messenger/core` at a commit (pseudo-version; now `c5668a2`, on the
+  iOS repo's `rc`: its 1.12, `IGBack`, the story tray and klauspost/compress 1.20.2, A94), its `cmd/igcore` named by a `tool` line so `go mod tidy` keeps it. Bump:
   `GOTOOLCHAIN=local go get -tool github.com/luisten/ferry-messenger/core/cmd/igcore@<commit>` and `GOTOOLCHAIN=local go mod tidy`
   (`build-engine.sh` checks the Go version the same way; a plain `go` command may download a newer toolchain), then check that
   `go.mod`'s `replace` still matches core's own (Go doesn't carry a dependency's `replace` over: without it the build
@@ -92,7 +92,7 @@ for the rings, A93, A94). Read the counts with HOME (`adb shell input keyevent K
   connected account's story rings read again (at most once a minute: the inbox's first page, then `InboxRead`, then the
   story tray for the people it follows in chats further down, two reads each, A94). `IGStop`
   marks an account removed (Remove Account and a refused re-login are its two callers, as intended).
-- The library is ~17.9 MB (17,910,520 bytes at ae7e89a), stored uncompressed and 16 KB-aligned in the APK (Android 15+ phones need the alignment;
+- The library is ~17.9 MB (17,919,448 bytes at c5668a2), stored uncompressed and 16 KB-aligned in the APK (Android 15+ phones need the alignment;
   NDK r30 does it). arm64-v8a only (`abiFilters`).
 
 ## Invariants
