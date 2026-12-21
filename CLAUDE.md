@@ -130,7 +130,11 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   in the iOS repo's gitignored `docs/local/test-accounts.md`). Every login, launch, send and "Seen" is an Instagram
   action: count them (C6) and report them. Stories: the rings cost nothing; opening one is a read; each item that shows
   (loaded) is a "seen" the other person sees, and so are a like and a reply. A check needs a story that's up:
-  ask the user for one first. The `igcore_demo` AVD holds no stored session, so installing and the demo connect nothing.
+  Claude posts one itself as `kivostudio`, in Instagram's own app on the `ig_kivo` emulator, and deletes it afterwards;
+  it may also send messages and react from there, only to the two dummies, without asking (the user's call 2026-12-22;
+  the iOS repo's docs/DEVELOPMENT.md "Instagram's own app"). What it does there is counted by hand: C6 doesn't see
+  that app, and `ig_kivo` takes 3 GB, so it isn't run beside `igcore_ps16k`. The `igcore_demo` AVD holds no stored
+  session, so installing and the demo connect nothing.
 - **The repo is public** (`luisten/ferry-android`, since 2026-11-18, with a fresh history): no cookies, tokens, real
   account names or home-directory paths in tracked files. Commit freely; **push only when the user asks**, after the scans in
   Commands. Commits and tags use the GitHub no-reply author (`git config user.email` must print it before a commit;
