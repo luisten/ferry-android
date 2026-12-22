@@ -5,6 +5,17 @@ What changes for people who use the app, in plain words. The format is
 
 ## [Unreleased]
 
+### Fixed
+
+- Story rings further down your chat list are now up to date when you come back to the app, for the people you
+  follow. Before, only the chats at the top were checked again, so a new story further down didn't show, and one you
+  had already watched on Instagram still looked new.
+
+### Security
+
+- The app's connection to Instagram now uses klauspost/compress 1.20.2, which fixes a known issue: malformed
+  compressed data from the network could make the app quit (CVE-2026-116591).
+
 ## [1.12] - 2026-12-12
 
 The iPhone app's 1.12.

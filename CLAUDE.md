@@ -16,7 +16,7 @@ Checked on the demo and the headless emulator, and live on the signed release bu
 1.12's return, rings and "seen" on 2026-12-12, A93).
 Still open: days on a real phone for battery and phone makers' battery savers, and whether Instagram minds the
 always-on connection (A8); the release's install on a real phone (A9); TalkBack and haptics on a phone. The engine is
-pinned at 581ca6e, iOS 1.12 with `IGBack` (The engine).
+pinned at c5668a2, iOS 1.12 with `IGBack`, the story tray on return and klauspost/compress 1.20.2, for 1.12.1 (The engine).
 
 Where things are: `model/` is the iOS app's `Room`, `Timeline` and `Inbox` in Kotlin, tested on the engine's golden
 files and the Matrix-style fixtures; `AppModel` connects the stored accounts (`Sessions`) and applies the engine's
@@ -66,13 +66,13 @@ minification or resource shrinking: the JNI bridge names `fi.ferry.core.IGCore`.
 release, never down (A25).
 
 Every launch with a stored account is an Instagram action (IGResume: index, mailbox, folder pages, socket), and so is
-every return to the app a minute or more after the last inbox read (one mailbox read per account, for the rings, A93). Read
-the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunching.
+every return to the app a minute or more after the last inbox read (one mailbox read and one story tray read per account,
+for the rings, A93, A94). Read the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunching.
 
 ## The engine
 
-- **Pinned in `go.mod`** as `github.com/luisten/ferry-messenger/core` at a commit (pseudo-version; now `581ca6e`, on the
-  iOS repo's `rc`: its 1.12 and `IGBack`, A93), its `cmd/igcore` named by a `tool` line so `go mod tidy` keeps it. Bump:
+- **Pinned in `go.mod`** as `github.com/luisten/ferry-messenger/core` at a commit (pseudo-version; now `c5668a2`, on the
+  iOS repo's `rc`: its 1.12, `IGBack`, the story tray and klauspost/compress 1.20.2, A94), its `cmd/igcore` named by a `tool` line so `go mod tidy` keeps it. Bump:
   `GOTOOLCHAIN=local go get -tool github.com/luisten/ferry-messenger/core/cmd/igcore@<commit>` and `GOTOOLCHAIN=local go mod tidy`
   (`build-engine.sh` checks the Go version the same way; a plain `go` command may download a newer toolchain), then check that
   `go.mod`'s `replace` still matches core's own (Go doesn't carry a dependency's `replace` over: without it the build
@@ -89,9 +89,10 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   builds the worktree's engine. Once the user merges it there, pin that commit and delete `go.work`.
 - `IGCore.pause()`/`unpause()` (`IGPause`/`IGUnpause`) are declared and never called: E8 keeps the sockets open.
   `IGCore.back()` (`IGBack`, Android's own, A93) is what's left of `IGUnpause` for it: `MainActivity.onStart` has each
-  connected account's story rings read again (at most once a minute, a read each), then `InboxRead`. `IGStop`
+  connected account's story rings read again (at most once a minute: the inbox's first page, then `InboxRead`, then the
+  story tray for the people it follows in chats further down, two reads each, A94). `IGStop`
   marks an account removed (Remove Account and a refused re-login are its two callers, as intended).
-- The library is ~17.9 MB (17,904,184 bytes at 581ca6e), stored uncompressed and 16 KB-aligned in the APK (Android 15+ phones need the alignment;
+- The library is ~17.9 MB (17,919,448 bytes at c5668a2), stored uncompressed and 16 KB-aligned in the APK (Android 15+ phones need the alignment;
   NDK r30 does it). arm64-v8a only (`abiFilters`).
 
 ## Invariants
@@ -130,7 +131,11 @@ the counts with HOME (`adb shell input keyevent KEYCODE_HOME`), never by relaunc
   in the iOS repo's gitignored `docs/local/test-accounts.md`). Every login, launch, send and "Seen" is an Instagram
   action: count them (C6) and report them. Stories: the rings cost nothing; opening one is a read; each item that shows
   (loaded) is a "seen" the other person sees, and so are a like and a reply. A check needs a story that's up:
-  ask the user for one first. The `igcore_demo` AVD holds no stored session, so installing and the demo connect nothing.
+  Claude posts one itself as `kivostudio`, in Instagram's own app on the `ig_kivo` emulator, and deletes it afterwards;
+  it may also send messages and react from there, only to the two dummies, without asking (the user's call 2026-12-22;
+  the iOS repo's docs/DEVELOPMENT.md "Instagram's own app"). What it does there is counted by hand: C6 doesn't see
+  that app, and `ig_kivo` takes 3 GB, so it isn't run beside `igcore_ps16k`. The `igcore_demo` AVD holds no stored
+  session, so installing and the demo connect nothing.
 - **The repo is public** (`luisten/ferry-android`, since 2026-11-18, with a fresh history): no cookies, tokens, real
   account names or home-directory paths in tracked files. Commit freely; **push only when the user asks**, after the scans in
   Commands. Commits and tags use the GitHub no-reply author (`git config user.email` must print it before a commit;
